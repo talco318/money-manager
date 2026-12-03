@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseExcelFile, createTransactionHash } from '@/lib/excel';
 import prisma from '@/lib/prisma';
 import { syncHoldings, deduplicateTransactions, repairLegacyTransactions } from '@/lib/holdings';
+import { resolveForeignTickerByName } from '@/lib/market';
 import { TransactionInput } from '@/types';
 
 export async function POST(request: NextRequest) {
@@ -41,6 +42,28 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    // Dynamically resolve any newly-bought foreign stock where Meitav exported only Company Name + numeric ID
+    const resolvedByNumericId = new Map<string, string | null>();
+    for (const tx of parseResult.transactions) {
+      if (
+        tx.currency === 'USD' &&
+        tx.symbol &&
+        /^\d{5,9}$/.test(tx.symbol) &&
+        tx.symbol !== '99028' &&
+        tx.name &&
+        ['buy', 'sell', 'split', 'stock_dividend', 'capital_reduction'].includes(tx.type)
+      ) {
+        if (!resolvedByNumericId.has(tx.symbol)) {
+          const found = await resolveForeignTickerByName(tx.name);
+          resolvedByNumericId.set(tx.symbol, found);
+        }
+        const ticker = resolvedByNumericId.get(tx.symbol);
+        if (ticker) {
+          tx.symbol = ticker;
+        }
+      }
     }
 
     // Canonicalize & deduplicate existing DB records first so hash comparison matches cleanly

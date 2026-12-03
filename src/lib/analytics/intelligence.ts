@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { getUsdIlsRate, getQuotes } from '@/lib/market';
+import { getUsdIlsRate, getQuotes, getHistoricalUsdIlsLookup } from '@/lib/market';
 import { isExpiredOptionSecurity } from '@/lib/holdings';
 import { US_SECURITY_IDS } from '@/lib/excel/meitavParser';
 
@@ -366,7 +366,7 @@ const DOMESTIC_ISRAELI_SYMBOLS = new Set([
 ]);
 
 export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
-  const [transactions, rawHoldings, usdIlsRate] = await Promise.all([
+  const [transactions, rawHoldings, usdIlsRate, fxLookup] = await Promise.all([
     prisma.transaction.findMany({
       orderBy: [
         { date: 'asc' },
@@ -375,6 +375,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     }),
     prisma.holding.findMany(),
     getUsdIlsRate(),
+    getHistoricalUsdIlsLookup(),
   ]);
 
   // Clean out any historical expired options or zero-quantity rows
@@ -382,8 +383,8 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     (h) => h.quantity > 0.0001 && !isExpiredOptionSecurity(h.symbol, h.name) && !US_SECURITY_IDS[h.symbol]
   );
 
-  // FIFO lots map
-  const lotsMap = new Map<string, Array<{ quantity: number; price: number; date: Date }>>();
+  // FIFO lots map (tracks historical USD/ILS rate at purchase date so FX changes don't Rewrite history)
+  const lotsMap = new Map<string, Array<{ quantity: number; price: number; fxRate: number; date: Date }>>();
   
   // Aggregate data per symbol
   interface SymbolAccumulator {
@@ -397,8 +398,11 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     totalSoldQty: number;
     totalSoldRevenue: number;
     realizedPnLNative: number;
+    realizedPnLHistoricalILS: number;
     dividendsNative: number;
+    dividendsHistoricalILS: number;
     commissionsNative: number;
+    commissionsHistoricalILS: number;
     currentQty: number;
   }
 
@@ -428,6 +432,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   for (const tx of sortedTx) {
     const yearStr = tx.date.getFullYear().toString();
     const comm = Math.abs(tx.commission || 0) + Math.abs(tx.additionalFees || 0);
+    const txHistUsdRate = fxLookup(tx.date);
 
     if (comm > 0) {
       if (tx.currency === 'ILS' || (!tx.currency && tx.totalAmountILS)) {
@@ -435,7 +440,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
         commissionsByYear[yearStr] = (commissionsByYear[yearStr] || 0) + comm;
       } else {
         totalCommissionsUSD += comm;
-        const commILS = comm * usdIlsRate;
+        const commILS = comm * txHistUsdRate;
         totalCommissionsILS += commILS;
         commissionsByYear[yearStr] = (commissionsByYear[yearStr] || 0) + commILS;
       }
@@ -467,8 +472,11 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
         totalSoldQty: 0,
         totalSoldRevenue: 0,
         realizedPnLNative: 0,
+        realizedPnLHistoricalILS: 0,
         dividendsNative: 0,
+        dividendsHistoricalILS: 0,
         commissionsNative: 0,
+        commissionsHistoricalILS: 0,
         currentQty: 0,
       });
       lotsMap.set(sym, []);
@@ -482,41 +490,51 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     const qty = Math.abs(tx.quantity || 0);
     const price = tx.price || 0;
     const lots = lotsMap.get(sym)!;
+    const isTxUsd = (acc.currency || '').toUpperCase() === 'USD';
+    const txFx = isTxUsd ? txHistUsdRate : 1;
 
     if (tx.type === 'buy') {
       acc.totalBoughtQty += qty;
       acc.totalBoughtCost += qty * price;
       acc.currentQty += qty;
       acc.commissionsNative += comm;
-      lots.push({ quantity: qty, price, date: tx.date });
+      acc.commissionsHistoricalILS += comm * txFx;
+      lots.push({ quantity: qty, price, fxRate: txFx, date: tx.date });
     } else if (tx.type === 'sell') {
       acc.totalSoldQty += qty;
       acc.totalSoldRevenue += qty * price;
       acc.currentQty -= qty;
       acc.commissionsNative += comm;
+      acc.commissionsHistoricalILS += comm * txFx;
 
-      // FIFO match
+      // FIFO match (tracking both native cost and historical ILS cost at buy date)
       let remaining = qty;
       let costSold = 0;
+      let costSoldHistoricalILS = 0;
       while (remaining > 0 && lots.length > 0) {
         const oldest = lots[0];
         if (oldest.quantity <= remaining) {
           costSold += oldest.quantity * oldest.price;
+          costSoldHistoricalILS += oldest.quantity * oldest.price * oldest.fxRate;
           remaining -= oldest.quantity;
           lots.shift();
         } else {
           costSold += remaining * oldest.price;
+          costSoldHistoricalILS += remaining * oldest.price * oldest.fxRate;
           oldest.quantity -= remaining;
           remaining = 0;
         }
       }
       acc.realizedPnLNative += (qty * price) - costSold;
+      acc.realizedPnLHistoricalILS += (qty * price * txFx) - costSoldHistoricalILS;
       if (acc.currentQty < 0.0001) acc.currentQty = 0;
     } else if (tx.type === 'split' || tx.type === 'stock_dividend') {
       acc.currentQty += qty;
-      lots.push({ quantity: qty, price: 0, date: tx.date });
+      lots.push({ quantity: qty, price: 0, fxRate: txFx, date: tx.date });
     } else if (tx.type === 'dividend') {
-      acc.dividendsNative += Math.abs(tx.totalAmountUSD || tx.totalAmountILS || (qty * price) || 0);
+      const divAmt = Math.abs(tx.totalAmountUSD || tx.totalAmountILS || (qty * price) || 0);
+      acc.dividendsNative += divAmt;
+      acc.dividendsHistoricalILS += divAmt * txFx;
     }
   }
 
@@ -544,9 +562,10 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   for (const acc of accumulators.values()) {
     const isUSD = (acc.currency || '').toUpperCase() === 'USD';
     const rateMultiplier = isUSD ? usdIlsRate : 1;
-    const realizedPnLILS = acc.realizedPnLNative * rateMultiplier;
-    const dividendsReceivedILS = acc.dividendsNative * rateMultiplier;
-    const commissionsPaidILS = acc.commissionsNative * rateMultiplier;
+    // Use historical exchange rates locked on actual trade/dividend dates rather than today's fluctuating USD/ILS rate
+    const realizedPnLILS = isUSD ? acc.realizedPnLHistoricalILS : acc.realizedPnLNative;
+    const dividendsReceivedILS = isUSD ? acc.dividendsHistoricalILS : acc.dividendsNative;
+    const commissionsPaidILS = isUSD ? acc.commissionsHistoricalILS : acc.commissionsNative;
     const netRealizedProfitILS = realizedPnLILS + dividendsReceivedILS - commissionsPaidILS;
 
     const avgBuyPrice = acc.totalBoughtQty > 0 ? acc.totalBoughtCost / acc.totalBoughtQty : 0;
@@ -775,7 +794,18 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     const currentPrice = quote?.price || h.avgPrice;
     const currentValueNative = h.quantity * currentPrice;
     const currentValueILS = isUSD ? currentValueNative * usdIlsRate : currentValueNative;
-    const totalCostILS = isUSD ? h.totalCost * usdIlsRate : h.totalCost;
+
+    // Compute true historical ILS cost basis from open FIFO lots' purchase-date USD/ILS rates
+    let openHistRate = usdIlsRate;
+    if (isUSD) {
+      const openLots = lotsMap.get(h.symbol) || [];
+      const openNativeSum = openLots.reduce((s, l) => s + l.quantity * l.price, 0);
+      const openIlsSum = openLots.reduce((s, l) => s + l.quantity * l.price * l.fxRate, 0);
+      if (openNativeSum > 0 && openIlsSum > 0) {
+        openHistRate = openIlsSum / openNativeSum;
+      }
+    }
+    const totalCostILS = isUSD ? h.totalCost * openHistRate : h.totalCost;
 
     const unrealizedPnLILS = currentValueILS - totalCostILS;
     const unrealizedPnLPercent = totalCostILS > 0 ? (unrealizedPnLILS / totalCostILS) * 100 : 0;
@@ -1138,13 +1168,18 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
     let historicalBuyUsdRate = usdIlsRate;
     if (isUSD) {
-      const buyTxs = sortedTx.filter(t => t.symbol?.toUpperCase() === h.symbol && t.type === 'buy');
-      const totalBuyILS = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountILS || 0), 0);
-      const totalBuyUSD = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountUSD || 0), 0);
-      if (totalBuyUSD > 0 && totalBuyILS > 0) {
-        historicalBuyUsdRate = totalBuyILS / totalBuyUSD;
+      const openLots = lotsMap.get(h.symbol) || [];
+      const openNativeSum = openLots.reduce((s, l) => s + l.quantity * l.price, 0);
+      const openIlsSum = openLots.reduce((s, l) => s + l.quantity * l.price * l.fxRate, 0);
+      if (openNativeSum > 0 && openIlsSum > 0) {
+        historicalBuyUsdRate = openIlsSum / openNativeSum;
       } else {
-        historicalBuyUsdRate = 3.55;
+        const buyTxs = sortedTx.filter(t => (US_SECURITY_IDS[t.symbol?.toUpperCase() || ''] || t.symbol?.toUpperCase()) === h.symbol && t.type === 'buy');
+        const sumUsd = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountUSD || ((t.quantity || 0) * (t.price || 0))), 0);
+        const sumIls = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountUSD || ((t.quantity || 0) * (t.price || 0))) * fxLookup(t.date), 0);
+        if (sumUsd > 0) {
+          historicalBuyUsdRate = sumIls / sumUsd;
+        }
       }
     }
 

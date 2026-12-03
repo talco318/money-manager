@@ -31,6 +31,127 @@ export interface HistoricalData {
   adjClose: number;
 }
 
+// Cache for historical USD/ILS daily series & dynamic ticker lookups
+let usdIlsHistoryCache: { map: Map<string, number>; sortedDates: string[]; timestamp: number } | null = null;
+const symbolSearchCache = new Map<string, string | null>();
+let lastKnownUsdIlsRate = 3.26;
+
+/**
+ * Dynamically resolve a US/foreign ticker symbol from a company/ETF name via Yahoo Finance Search
+ * Used when Meitav exports only a company name + domestic numeric security ID (without ticker in parentheses).
+ */
+export async function resolveForeignTickerByName(rawName: string): Promise<string | null> {
+  const cleanName = rawName
+    .replace(/,\s*\d+$/, '')
+    .replace(/\b(inc\.?|ltd\.?|corp\.?|co\.?|plc|class\s+[abc])\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleanName || cleanName.length < 2) return null;
+
+  const cacheKey = cleanName.toLowerCase();
+  if (symbolSearchCache.has(cacheKey)) {
+    return symbolSearchCache.get(cacheKey) || null;
+  }
+
+  try {
+    const res = await yahooFinance.search(cleanName, { quotesCount: 8, newsCount: 0 });
+    const quotes = (res?.quotes || []) as Array<{
+      symbol?: string;
+      quoteType?: string;
+      exchange?: string;
+    }>;
+
+    // Prefer US exchanges (NASDAQ / NYSE / NYSE Arca / BATS / OTC) Equity or ETF
+    const usExchanges = new Set(['NMS', 'NGM', 'NCM', 'NYQ', 'PCX', 'ASE', 'BTS', 'PNK']);
+    const bestMatch =
+      quotes.find(
+        q =>
+          q.symbol &&
+          (q.quoteType === 'EQUITY' || q.quoteType === 'ETF') &&
+          q.exchange &&
+          usExchanges.has(q.exchange) &&
+          /^[A-Z.-]{1,6}$/.test(q.symbol)
+      ) ||
+      quotes.find(
+        q =>
+          q.symbol &&
+          (q.quoteType === 'EQUITY' || q.quoteType === 'ETF') &&
+          /^[A-Z]{1,5}$/.test(q.symbol)
+      );
+
+    const resolved = bestMatch?.symbol ? bestMatch.symbol.toUpperCase() : null;
+    symbolSearchCache.set(cacheKey, resolved);
+    return resolved;
+  } catch (err) {
+    console.warn(`Dynamic symbol lookup failed for "${cleanName}":`, err);
+    return null;
+  }
+}
+
+/**
+ * Get daily historical USD/ILS rate lookup function (with forward-fill across weekends/holidays)
+ */
+export async function getHistoricalUsdIlsLookup(): Promise<(date: Date | string) => number> {
+  const now = Date.now();
+  if (!usdIlsHistoryCache || now - usdIlsHistoryCache.timestamp > 6 * 60 * 60 * 1000) {
+    try {
+      const hist = await yahooFinance.historical('USDILS=X', {
+        period1: new Date('2019-12-25'),
+        period2: new Date(),
+        interval: '1d',
+      });
+      const map = new Map<string, number>();
+      for (const item of hist) {
+        const rate = item.adjClose || item.close;
+        if (rate && rate > 0) {
+          const dStr = new Date(item.date).toISOString().slice(0, 10);
+          map.set(dStr, rate);
+          lastKnownUsdIlsRate = rate;
+        }
+      }
+      const sortedDates = Array.from(map.keys()).sort();
+      usdIlsHistoryCache = { map, sortedDates, timestamp: now };
+    } catch (error) {
+      console.error('Error fetching historical USD/ILS series:', error);
+    }
+  }
+
+  const fallback = lastKnownUsdIlsRate;
+  return (dateInput: Date | string): number => {
+    if (!usdIlsHistoryCache || usdIlsHistoryCache.sortedDates.length === 0) {
+      return fallback;
+    }
+    const dStr =
+      typeof dateInput === 'string'
+        ? dateInput.slice(0, 10)
+        : new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jerusalem',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          }).format(dateInput);
+
+    const exact = usdIlsHistoryCache.map.get(dStr);
+    if (exact) return exact;
+
+    // Binary search for most recent trading day <= dStr (weekends/holidays)
+    const dates = usdIlsHistoryCache.sortedDates;
+    let lo = 0;
+    let hi = dates.length - 1;
+    let bestIdx = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (dates[mid] <= dStr) {
+        bestIdx = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return usdIlsHistoryCache.map.get(dates[bestIdx]) || fallback;
+  };
+}
 // Simple in-memory cache
 const cache = new Map<string, { data: QuoteData; timestamp: number }>();
 const CACHE_TTL = 15 * 60 * 1000; // 15 minutes in milliseconds
@@ -237,13 +358,14 @@ export async function getUsdIlsRate(): Promise<number> {
         };
         
         cache.set('USDILS=X', { data: quoteData, timestamp: Date.now() });
+        lastKnownUsdIlsRate = quote.regularMarketPrice;
         return quote.regularMarketPrice;
       }
       
-      return 3.7;
+      return lastKnownUsdIlsRate;
     } catch (error) {
       console.error('Error fetching USD/ILS rate:', error);
-      return 3.7; // Fallback rate
+      return lastKnownUsdIlsRate; // Use last known rate instead of arbitrary hardcoded constant
     } finally {
       usdIlsPromise = null;
     }
@@ -289,23 +411,30 @@ export async function getHistoricalData(
 
     const proxy = ISRAELI_PROXY_MAPPING[symbol];
     const fetchSymbol = proxy ? proxy.targetSymbol : symbol;
-    const rate = ((proxy && proxy.inUSD) ? await getUsdIlsRate() : 1) * (proxy?.multiplier ?? 1);
+    const mult = proxy?.multiplier ?? 1;
+    const needsHistoricalFx = Boolean(proxy && proxy.inUSD);
 
-    const historical = await yahooFinance.historical(fetchSymbol, {
-      period1: startDate,
-      period2: endDate,
-      interval: '1d',
+    const [historical, fxLookup] = await Promise.all([
+      yahooFinance.historical(fetchSymbol, {
+        period1: startDate,
+        period2: endDate,
+        interval: '1d',
+      }),
+      needsHistoricalFx ? getHistoricalUsdIlsLookup() : Promise.resolve(null),
+    ]);
+
+    return historical.map((item) => {
+      const dayFactor = (fxLookup ? fxLookup(item.date) : 1) * mult;
+      return {
+        date: item.date,
+        open: (item.open || 0) * dayFactor,
+        high: (item.high || 0) * dayFactor,
+        low: (item.low || 0) * dayFactor,
+        close: (item.close || 0) * dayFactor,
+        volume: item.volume || 0,
+        adjClose: (item.adjClose || item.close || 0) * dayFactor,
+      };
     });
-
-    return historical.map((item) => ({
-      date: item.date,
-      open: (item.open || 0) * rate,
-      high: (item.high || 0) * rate,
-      low: (item.low || 0) * rate,
-      close: (item.close || 0) * rate,
-      volume: item.volume || 0,
-      adjClose: (item.adjClose || item.close || 0) * rate,
-    }));
   } catch (error) {
     console.error(`Error fetching historical data for ${symbol}:`, error);
     return [];

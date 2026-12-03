@@ -4,11 +4,26 @@ import {
   formatIsraelDate,
   canonicalizeSymbolForHash,
 } from '@/lib/excel/meitavParser';
+import { resolveForeignTickerByName } from '@/lib/market/yahooFinance';
 
-const KNOWN_US_TICKERS = new Set([
-  ...Object.values(US_SECURITY_IDS),
-  'AAPL', 'VTRS', 'FMTOF', 'MLGO', 'TSLA', 'AMD', 'INTC', 'AVGO', 'NFLX', 'CRM', 'SPY', 'VOO', 'IVV',
-]);
+/**
+ * Determine structurally (without any hardcoded ticker list) whether a transaction is USD-denominated
+ */
+function isUsdTransactionStructurally(tx: {
+  symbol?: string | null;
+  currency?: string | null;
+  rawType?: string | null;
+  totalAmountUSD?: number | null;
+}): boolean {
+  const sym = (tx.symbol || '').toUpperCase().trim();
+  const rt = tx.rawType || '';
+  if (Math.abs(tx.totalAmountUSD || 0) > 0) return true;
+  if (rt.includes('חול') || rt.includes('מטח')) return true;
+  // Alphabetic ticker (e.g. AAPL, PLTR, BRK.B, QQQ) that is not ILS
+  if (sym && /^[A-Z][A-Z0-9.-]{0,6}$/.test(sym) && sym !== 'ILS') return true;
+  if (!/^\d+$/.test(sym) && (tx.currency || '').toUpperCase() === 'USD') return true;
+  return false;
+}
 
 export function isExpiredOptionSecurity(
   symbol: string | null | undefined,
@@ -134,12 +149,7 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
     const symbol = US_SECURITY_IDS[rawSymUpper] || rawSymUpper;
     const quantity = Math.abs(tx.quantity);
     const price = tx.price || 0;
-    const isUSD =
-      KNOWN_US_TICKERS.has(symbol) ||
-      Math.abs(tx.totalAmountUSD || 0) > 0 ||
-      (tx.rawType || '').includes('חול') ||
-      (tx.rawType || '').includes('מטח') ||
-      (!/^\d+$/.test(symbol) && tx.currency === 'USD');
+    const isUSD = isUsdTransactionStructurally({ ...tx, symbol });
     const effectiveCurrency = isUSD ? 'USD' : 'ILS';
 
     // Initialize if needed
@@ -416,12 +426,11 @@ export async function repairLegacyTransactions(): Promise<number> {
       })
     );
 
-    // Fix any US stock / foreign currency transactions that were mistakenly tagged as 'ILS' (e.g. 6-7 digit rawSymbol bug)
+    // Fix any foreign currency transactions that were mistakenly tagged as 'ILS' (without hardcoded ticker sets)
     const repairedUsdCurrency = await prisma.transaction.updateMany({
       where: {
         currency: 'ILS',
         OR: [
-          { symbol: { in: Array.from(KNOWN_US_TICKERS).filter(t => !['SPY', 'VOO'].includes(t)) } },
           { rawType: { contains: 'חול' } },
           { rawType: { contains: 'מטח' } },
           { totalAmountUSD: { gt: 0 } },
@@ -433,6 +442,40 @@ export async function repairLegacyTransactions(): Promise<number> {
       },
     });
     repairedCount += repairedUsdCurrency.count;
+
+    // Dynamically resolve any future foreign stock whose symbol is still a numeric Meitav ID (via Yahoo Finance Search)
+    const unresolvedForeign = await prisma.transaction.findMany({
+      where: {
+        currency: 'USD',
+        type: { in: ['buy', 'sell', 'split', 'stock_dividend', 'capital_reduction'] },
+        symbol: { not: null },
+      },
+      select: { id: true, symbol: true, name: true },
+    });
+
+    const numericForeignGroups = new Map<string, { name: string; ids: string[] }>();
+    for (const row of unresolvedForeign) {
+      const s = (row.symbol || '').trim();
+      if (/^\d{5,9}$/.test(s) && s !== '99028' && row.name) {
+        const existing = numericForeignGroups.get(s);
+        if (existing) {
+          existing.ids.push(row.id);
+        } else {
+          numericForeignGroups.set(s, { name: row.name, ids: [row.id] });
+        }
+      }
+    }
+
+    for (const [, group] of numericForeignGroups) {
+      const resolvedTicker = await resolveForeignTickerByName(group.name);
+      if (resolvedTicker) {
+        const updated = await prisma.transaction.updateMany({
+          where: { id: { in: group.ids } },
+          data: { symbol: resolvedTicker, currency: 'USD' },
+        });
+        repairedCount += updated.count;
+      }
+    }
 
     // Remove any internal Meitav tax-shield / bank sweep pseudo-transactions that may have leaked in
     const deletedInternalTax = await prisma.transaction.deleteMany({
