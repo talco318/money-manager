@@ -2,14 +2,32 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getToken, decode } from 'next-auth/jwt';
 
-// Static file extensions to allow
-const staticExtensions = ['.ico', '.png', '.jpg', '.jpeg', '.svg', '.css', '.js', '.woff', '.woff2'];
+// Static file extensions and public PWA assets to allow without auth redirect
+const staticExtensions = [
+  '.ico', '.png', '.jpg', '.jpeg', '.svg', '.webp',
+  '.css', '.js', '.json', '.webmanifest', '.xml', '.txt',
+  '.woff', '.woff2',
+];
+
+const publicPwaPaths = new Set([
+  '/manifest.json',
+  '/manifest.webmanifest',
+  '/sw.js',
+  '/icon',
+  '/icon.png',
+  '/icon.svg',
+  '/apple-icon',
+  '/apple-icon.png',
+  '/apple-touch-icon.png',
+  '/robots.txt',
+  '/sitemap.xml',
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow Next.js internals
-  if (pathname.startsWith('/_next')) {
+  // Allow Next.js internals & public PWA / manifest / service-worker routes
+  if (pathname.startsWith('/_next') || publicPwaPaths.has(pathname)) {
     return NextResponse.next();
   }
 
@@ -72,5 +90,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|manifest\\.json|manifest\\.webmanifest|sw\\.js|apple-touch-icon\\.png|icon.*\\.png|icon\\.svg).*)',
+  ],
 };

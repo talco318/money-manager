@@ -24,7 +24,7 @@ const COLUMN_MAPPING: Record<string, string> = {
 };
 
 // Meitav domestic security IDs for foreign securities (US stocks/ETFs)
-const US_SECURITY_IDS: Record<string, string> = {
+export const US_SECURITY_IDS: Record<string, string> = {
   '60354768': 'GOOG',
   '60032877': 'GOOGL',
   '60606209': 'META',
@@ -132,10 +132,10 @@ function parseDate(dateStr: string | number | Date): Date | null {
   if (!dateStr) return null;
   if (dateStr instanceof Date) return dateStr;
   
-  // Handle Excel serial date numbers
+  // Handle Excel serial date numbers (use UTC noon to prevent local-vs-UTC day shifts)
   if (typeof dateStr === 'number') {
     const date = XLSX.SSF.parse_date_code(dateStr);
-    return new Date(date.y, date.m - 1, date.d);
+    return new Date(Date.UTC(date.y, date.m - 1, date.d, 12, 0, 0));
   }
   
   // Handle string date DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY
@@ -147,7 +147,7 @@ function parseDate(dateStr: string | number | Date): Date | null {
   let year = parseInt(parts[2], 10);
   if (year < 100) year += 2000;
   
-  return new Date(year, month, day);
+  return new Date(Date.UTC(year, month, day, 12, 0, 0));
 }
 
 /**
@@ -379,8 +379,10 @@ function shouldImportTransaction(row: Record<string, unknown>): boolean {
   // Skip internal tax operations (tax shield, future tax, etc.)
   if (rawType.includes('מגן מס') || rawType.includes('מס עתידי') || rawType.includes('מס לשלם') || 
       rawType.includes('מס ששולם') || rawType.includes('מס תקבולים') || rawType.includes('זיכוי מס') || 
-      rawType.includes('איפוס מגן מס') || rawSymbol === '9993983' || rawSymbol === '9992983' ||
-      name.includes('מגן מס') || name.includes('מס ששולם')) {
+      rawType.includes('איפוס מגן מס') ||
+      ['9993983', '9992983', '9992985', '9992975'].includes(rawSymbol) ||
+      name.includes('מגן מס') || name.includes('מס ששולם') || name.includes('מס לשלם') ||
+      name.includes('מס עתידי') || name.includes('איפוס מגן מס') || name.includes('זיכוי מס')) {
     return false;
   }
   
@@ -478,8 +480,17 @@ function parseRow(row: Record<string, unknown>): TransactionInput | null {
     price = price / 100;
   }
   
-  // Determine true currency: Israeli securities/transactions are in ILS, foreign are in USD
-  const isIsraeli = isIsraeliTransactionType(rawType) || /^\d{6,7}$/.test(rawSymbol) || currency === 'ILS';
+  // Determine true currency:
+  // Foreign trades / USD-denominated securities MUST stay USD even if Meitav's rawSymbol is a 6-7 digit domestic ID (e.g. 119636 -> NVDA, 112243 -> QQQ)
+  const rawTotalUSD = row.totalAmountUSD ? Number(row.totalAmountUSD) : 0;
+  const isForeignTrade =
+    currencyStr.includes('$') ||
+    rawType.includes('חול') ||
+    rawType.includes('מטח') ||
+    Boolean(US_SECURITY_IDS[rawSymbol]) ||
+    rawTotalUSD !== 0 ||
+    Boolean(symbol && /^[A-Z]{1,6}$/.test(symbol) && symbol !== 'ILS');
+  const isIsraeli = !isForeignTrade && (isIsraeliTransactionType(rawType) || (symbol ? /^\d{6,8}$/.test(symbol) : false) || currency === 'ILS');
   const finalCurrency: 'USD' | 'ILS' = isIsraeli ? 'ILS' : 'USD';
   
   // For fee transactions, use the raw name; otherwise use cleaned name or symbol
@@ -627,11 +638,15 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
     }
     
     // Parse each row in chronological order (Meitav exports newest at top, so reverse to process oldest first)
+    let chronologicalSeq = 0;
     for (let i = rows.length - 1; i >= 0; i--) {
       try {
         const transaction = parseRow(rows[i]);
         
         if (transaction) {
+          // Offset intra-day milliseconds slightly in chronological order so latest row of the day always sorts last
+          transaction.date = new Date(transaction.date.getTime() + chronologicalSeq * 10);
+          chronologicalSeq++;
           result.transactions.push(transaction);
           result.imported++;
         } else {
@@ -658,19 +673,57 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
  * Avoids cosmetic differences such as company name changes, raw Hebrew labels,
  * or minor floating-point price roundings between report versions.
  */
-export function createTransactionHash(transaction: TransactionInput): string {
-  const dateStr = transaction.date.toISOString().split('T')[0];
-  const symbol = (transaction.symbol || 'N/A').toUpperCase().replace(/\.US$/i, '').trim();
-  const type = transaction.type;
-  const currency = transaction.currency || 'USD';
-  const quantity = Math.abs(transaction.quantity || 0).toFixed(3);
-  
-  // Total cash impact rounded to integer to prevent float / rounding differences across reports
-  const total = Math.round(
-    currency === 'USD'
-      ? Math.abs(transaction.totalAmountUSD || 0)
-      : Math.abs(transaction.totalAmountILS || 0)
-  );
+export function formatIsraelDate(date: Date): string {
+  // Always resolve calendar date in Asia/Jerusalem so records imported in local IST (UTC+2/+3)
+  // and records imported on Vercel (UTC) resolve to the exact same YYYY-MM-DD date string.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jerusalem',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
 
-  return `${dateStr}_${type}_${symbol}_${currency}_${quantity}_${total}`;
+export function canonicalizeSymbolForHash(
+  rawSymbol: string | undefined | null,
+  type: string,
+  currency: string,
+  totalAmountUSD?: number | null
+): string {
+  const cleaned = (rawSymbol || 'N/A').toUpperCase().replace(/\.US$/i, '').trim();
+  const mapped = US_SECURITY_IDS[cleaned] || cleaned;
+
+  // Foreign dividends and withholding taxes had symbol="MSFT" in old Meitav reports
+  // and symbol="99028" ("דולר ארה"ב") in new Meitav reports. Canonicalize both to USD_DIV_TAX.
+  const isUsdFlow = currency === 'USD' || Math.abs(totalAmountUSD || 0) > 0;
+  if (isUsdFlow && (type === 'dividend' || type === 'tax')) {
+    return 'USD_DIV_TAX';
+  }
+
+  return mapped;
+}
+
+export function createTransactionHash(transaction: TransactionInput): string {
+  const dateStr = formatIsraelDate(transaction.date);
+  const rawTotalUSD = Math.abs(transaction.totalAmountUSD || 0);
+  const rawTotalILS = Math.abs(transaction.totalAmountILS || 0);
+  const effectiveCurrency = rawTotalUSD > 0 ? 'USD' : (transaction.currency || 'USD');
+
+  let effectiveType = transaction.type;
+  if (effectiveType === 'deposit' && (transaction.totalAmountILS || 0) < 0) {
+    effectiveType = 'withdrawal';
+  }
+
+  const symbol = canonicalizeSymbolForHash(
+    transaction.symbol,
+    effectiveType,
+    effectiveCurrency,
+    transaction.totalAmountUSD
+  );
+  const quantity = Math.abs(transaction.quantity || 0).toFixed(3);
+
+  // Total cash impact rounded to integer to prevent 1-cent rounding differences across report versions
+  const total = Math.round(rawTotalUSD > 0 ? rawTotalUSD : rawTotalILS);
+
+  return `${dateStr}_${effectiveType}_${symbol}_${effectiveCurrency}_${quantity}_${total}`;
 }

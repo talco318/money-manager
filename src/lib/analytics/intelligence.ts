@@ -1,5 +1,7 @@
 import prisma from '@/lib/prisma';
 import { getUsdIlsRate, getQuotes } from '@/lib/market';
+import { isExpiredOptionSecurity } from '@/lib/holdings';
+import { US_SECURITY_IDS } from '@/lib/excel/meitavParser';
 
 export interface PositionLifecycle {
   symbol: string;
@@ -360,11 +362,11 @@ export interface IntelligenceResult {
 // Domestic Israeli securities (traded in Israel with Israeli economic exposure)
 const DOMESTIC_ISRAELI_SYMBOLS = new Set([
   '1238203', // ATF TA-125
-  '86542701', // Maof option
+  '1148949', // Harel Israel Banks Index
 ]);
 
 export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
-  const [transactions, holdings, usdIlsRate] = await Promise.all([
+  const [transactions, rawHoldings, usdIlsRate] = await Promise.all([
     prisma.transaction.findMany({
       orderBy: [
         { date: 'asc' },
@@ -374,6 +376,11 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     prisma.holding.findMany(),
     getUsdIlsRate(),
   ]);
+
+  // Clean out any historical expired options or zero-quantity rows
+  const holdings = rawHoldings.filter(
+    (h) => h.quantity > 0.0001 && !isExpiredOptionSecurity(h.symbol, h.name) && !US_SECURITY_IDS[h.symbol]
+  );
 
   // FIFO lots map
   const lotsMap = new Map<string, Array<{ quantity: number; price: number; date: Date }>>();
@@ -438,11 +445,16 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       totalTaxEstimateILS += Math.abs(tx.taxEstimate);
     }
 
-    if (!tx.symbol || tx.symbol === '99028' || tx.symbol === 'USD' || tx.symbol === 'ILS') {
+    if (
+      !tx.symbol ||
+      ['99028', 'USD', 'ILS', '9993983', '9992983', '9992985', '9992975', '9999905', '900'].includes(tx.symbol) ||
+      isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType)
+    ) {
       continue;
     }
 
-    const sym = tx.symbol.toUpperCase();
+    const rawSym = tx.symbol.toUpperCase().replace(/\.US$/i, '').trim();
+    const sym = US_SECURITY_IDS[rawSym] || rawSym;
     if (!accumulators.has(sym)) {
       accumulators.set(sym, {
         symbol: sym,

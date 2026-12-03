@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Download,
   Share2,
@@ -17,8 +17,15 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+declare global {
+  interface Window {
+    __deferredPwaPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 export function PwaInstaller() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const promptRef = useRef<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
@@ -33,22 +40,12 @@ export function PwaInstaller() {
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsStandalone(standalone);
 
-    // Register Service Worker in all client environments
+    // Ensure Service Worker is registered with root scope
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { scope: '/' })
         .then((reg) => {
-          // If update found, keep it fresh
-          reg.onupdatefound = () => {
-            const installingWorker = reg.installing;
-            if (installingWorker) {
-              installingWorker.onstatechange = () => {
-                if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  console.log('New PWA version available');
-                }
-              };
-            }
-          };
+          reg.update().catch(() => {});
         })
         .catch((err) => console.warn('SW registration info:', err));
     }
@@ -60,22 +57,42 @@ export function PwaInstaller() {
     setIsIOS(isIosDevice);
     setIsAndroid(isAndroidDevice);
 
-    // Capture beforeinstallprompt event (Chrome, Edge, Samsung Internet on Android & Desktop)
+    const syncPrompt = (promptEvent: BeforeInstallPromptEvent | null) => {
+      promptRef.current = promptEvent;
+      setDeferredPrompt(promptEvent);
+    };
+
+    // Pick up prompt captured before React hydration if already fired
+    if (window.__deferredPwaPrompt) {
+      syncPrompt(window.__deferredPwaPrompt);
+    }
+
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const pe = e as BeforeInstallPromptEvent;
+      window.__deferredPwaPrompt = pe;
+      syncPrompt(pe);
+    };
+
+    const handlePreHydrationReady = () => {
+      if (window.__deferredPwaPrompt) {
+        syncPrompt(window.__deferredPwaPrompt);
+      }
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('pwa-prompt-ready', handlePreHydrationReady);
 
-    // Listen for custom trigger from sidebar or settings
+    // Listen for custom trigger from dashboard, sidebar, or settings
     const handleCustomTrigger = () => {
       setIsDismissed(false);
-      if (deferredPrompt) {
-        deferredPrompt.prompt().then(() => {
-          deferredPrompt.userChoice.then(({ outcome }) => {
+      const activePrompt = promptRef.current || window.__deferredPwaPrompt;
+      if (activePrompt) {
+        activePrompt.prompt().then(() => {
+          activePrompt.userChoice.then(({ outcome }) => {
             if (outcome === 'accepted') setInstalled(true);
-            setDeferredPrompt(null);
+            window.__deferredPwaPrompt = null;
+            syncPrompt(null);
           });
         });
       } else if (isIosDevice) {
@@ -87,11 +104,12 @@ export function PwaInstaller() {
 
     window.addEventListener('trigger-pwa-install', handleCustomTrigger);
 
-    // Listen for appinstalled
-    window.addEventListener('appinstalled', () => {
+    const handleAppInstalled = () => {
       setInstalled(true);
-      setDeferredPrompt(null);
-    });
+      window.__deferredPwaPrompt = null;
+      syncPrompt(null);
+    };
+    window.addEventListener('appinstalled', handleAppInstalled);
 
     if (sessionStorage.getItem('pwa_banner_dismissed') === 'true') {
       setIsDismissed(true);
@@ -99,21 +117,26 @@ export function PwaInstaller() {
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('pwa-prompt-ready', handlePreHydrationReady);
       window.removeEventListener('trigger-pwa-install', handleCustomTrigger);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, [deferredPrompt]);
+  }, []);
 
   if (isStandalone || installed) {
     return null;
   }
 
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
+    const activePrompt = promptRef.current || deferredPrompt || window.__deferredPwaPrompt;
+    if (activePrompt) {
+      await activePrompt.prompt();
+      const { outcome } = await activePrompt.userChoice;
       if (outcome === 'accepted') {
         setInstalled(true);
       }
+      window.__deferredPwaPrompt = null;
+      promptRef.current = null;
       setDeferredPrompt(null);
     } else if (isIOS) {
       setShowGuide('ios');

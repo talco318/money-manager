@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'Money Manager',
     description: 'מערכת חכמה ומתקדמת לניהול תיק השקעות, מעקב דיבידנדים ותובנות פיננסיות',
     id: '/',
-    start_url: '/?source=pwa',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',

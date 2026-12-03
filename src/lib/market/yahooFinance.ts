@@ -1,7 +1,7 @@
 import YahooFinance from 'yahoo-finance2';
 
-// Create a single instance
-const yahooFinance = new YahooFinance();
+// Create a single instance (suppress survey notice)
+const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
 export interface QuoteData {
   symbol: string;
@@ -36,7 +36,7 @@ const cache = new Map<string, { data: QuoteData; timestamp: number }>();
 const CACHE_TTL = 15 * 60 * 1000; // 15 minutes in milliseconds
 
 // Israeli securities proxy mapping to Yahoo Finance symbols
-// Note: These funds trade in London/Europe in USD, and their TASE price is directly linked to them via USD/ILS rate!
+// Note: Foreign-index TASE funds trade in London/Europe in USD and track via USD/ILS; domestic TASE ETFs track TASE indices/leaders in ILS.
 const ISRAELI_PROXY_MAPPING: Record<string, { targetSymbol: string; inUSD: boolean; multiplier?: number }> = {
   // iShares Core S&P 500 UCITS ETF (TASE: 1159250 -> LSE: CSPX.L)
   '1159250': { targetSymbol: 'CSPX.L', inUSD: true },
@@ -44,16 +44,20 @@ const ISRAELI_PROXY_MAPPING: Record<string, { targetSymbol: string; inUSD: boole
   '1159235': { targetSymbol: 'ISAC.L', inUSD: true },
   // iShares Core MSCI EM IMI UCITS ETF (TASE: 1159169 -> LSE: EIMI.L)
   '1159169': { targetSymbol: 'EIMI.L', inUSD: true },
-  // Invesco S&P 500 UCITS ETF (TASE: 1183441 -> LSE: SPXS.L; 100:1 TASE unit split on 15/12/2025)
-  '1183441': { targetSymbol: 'SPXS.L', inUSD: true, multiplier: 0.01 },
+  // Invesco S&P 500 UCITS ETF (TASE: 1183441 -> LSE: SPXS.L; LSE also executed 100:1 split so 1:1 USD*ILS)
+  '1183441': { targetSymbol: 'SPXS.L', inUSD: true },
+  // ATF סל ת"א 125 (TASE: 1238203 -> tracks ^TA125.TA index in ILS)
+  '1238203': { targetSymbol: '^TA125.TA', inUSD: false, multiplier: 0.0117293 },
+  // הרל.אינ בנק ישר (TASE: 1148949 -> tracks Israeli banks via LUMI.TA in ILA->ILS)
+  '1148949': { targetSymbol: 'LUMI.TA', inUSD: false, multiplier: 0.0099085 },
 };
 
-// Fallback market prices for Israeli securities without Yahoo Finance listing
+// Fallback market prices for Israeli securities if Yahoo Finance is unreachable
 const ISRAELI_FALLBACK_PRICES: Record<string, { price: number; name?: string }> = {
   // ATF סל ת"א 125
-  '1238203': { price: 48.92, name: 'ATF סל ת"א 125' },
+  '1238203': { price: 46.79, name: 'ATF סל ת"א 125' },
   // הרל.אינ בנק ישר
-  '1148949': { price: 78.33, name: 'הרל.אינ בנק ישר' },
+  '1148949': { price: 71.44, name: 'הרל.אינ בנק ישר' },
 };
 
 /**
@@ -115,6 +119,9 @@ export async function getQuote(symbol: string, knownRate?: number): Promise<Quot
       price = Number((price * mult).toFixed(2));
       change = Number((change * mult).toFixed(2));
       previousClose = Number((previousClose * mult).toFixed(2));
+      if (proxy && !proxy.inUSD) {
+        currency = 'ILS';
+      }
     }
 
     const quoteData: QuoteData = {

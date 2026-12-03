@@ -1,4 +1,34 @@
 import prisma from '@/lib/prisma';
+import {
+  US_SECURITY_IDS,
+  formatIsraelDate,
+  canonicalizeSymbolForHash,
+} from '@/lib/excel/meitavParser';
+
+const KNOWN_US_TICKERS = new Set([
+  ...Object.values(US_SECURITY_IDS),
+  'AAPL', 'VTRS', 'FMTOF', 'MLGO', 'TSLA', 'AMD', 'INTC', 'AVGO', 'NFLX', 'CRM', 'SPY', 'VOO', 'IVV',
+]);
+
+export function isExpiredOptionSecurity(
+  symbol: string | null | undefined,
+  name: string | null | undefined,
+  rawType?: string | null
+): boolean {
+  const sym = (symbol || '').trim();
+  const nm = (name || '').trim();
+  const rt = (rawType || '').trim();
+  return (
+    rt.includes('מעוף') ||
+    sym === '83135707' ||
+    sym === '83172544' ||
+    sym === '86542701' ||
+    /^8[36]\d{6}$/.test(sym) ||
+    nm.includes('מעוף') ||
+    /^[תPC]\s*0*\d{3,5}[A-Z]\d{2,4}/i.test(nm) ||
+    /^(P|C)\d{4,6}/i.test(nm)
+  );
+}
 
 interface HoldingData {
   symbol: string;
@@ -39,11 +69,16 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
       id: true,
       date: true,
       type: true,
+      rawType: true,
       symbol: true,
       name: true,
       quantity: true,
       price: true,
       currency: true,
+      commission: true,
+      additionalFees: true,
+      totalAmountUSD: true,
+      totalAmountILS: true,
       createdAt: true,
     },
   });
@@ -60,11 +95,14 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
   };
 
   transactions.sort((a, b) => {
-    const timeDiff = a.date.getTime() - b.date.getTime();
-    if (timeDiff !== 0) return timeDiff;
+    const dateA = formatIsraelDate(a.date);
+    const dateB = formatIsraelDate(b.date);
+    if (dateA !== dateB) return dateA.localeCompare(dateB);
     const pA = TYPE_PRIORITY[a.type] || 5;
     const pB = TYPE_PRIORITY[b.type] || 5;
     if (pA !== pB) return pA - pB;
+    const timeDiff = a.date.getTime() - b.date.getTime();
+    if (timeDiff !== 0) return timeDiff;
     return a.createdAt.getTime() - b.createdAt.getTime();
   });
 
@@ -87,12 +125,22 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
       tx.type === 'fee' ||
       tx.symbol.toUpperCase() === 'USD' ||
       tx.symbol.toUpperCase() === 'ILS' ||
-      tx.symbol === '99028'
+      tx.symbol === '99028' ||
+      ['9993983', '9992983', '9992985', '9992975', '9999905', '900'].includes(tx.symbol) ||
+      isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType)
     ) continue;
 
-    const symbol = tx.symbol.toUpperCase();
+    const rawSymUpper = tx.symbol.toUpperCase().replace(/\.US$/i, '').trim();
+    const symbol = US_SECURITY_IDS[rawSymUpper] || rawSymUpper;
     const quantity = Math.abs(tx.quantity);
     const price = tx.price || 0;
+    const isUSD =
+      KNOWN_US_TICKERS.has(symbol) ||
+      Math.abs(tx.totalAmountUSD || 0) > 0 ||
+      (tx.rawType || '').includes('חול') ||
+      (tx.rawType || '').includes('מטח') ||
+      (!/^\d+$/.test(symbol) && tx.currency === 'USD');
+    const effectiveCurrency = isUSD ? 'USD' : 'ILS';
 
     // Initialize if needed
     if (!lotsMap.has(symbol)) {
@@ -105,24 +153,34 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
         quantity: 0,
         avgPrice: 0,
         totalCost: 0,
-        currency: tx.currency || 'USD',
+        currency: effectiveCurrency,
       });
     }
 
     const lots = lotsMap.get(symbol)!;
     const holding = holdingsMap.get(symbol)!;
+    holding.currency = effectiveCurrency;
 
     if (tx.type === 'buy') {
+      // Match Meitav Trade's purchase cost basis ("עלות הרכישה"):
+      // Include buy commissions by using actual total cash paid (totalAmountUSD / totalAmountILS) when present
+      let lotTotalCost = quantity * price;
+      if (effectiveCurrency === 'USD' && tx.totalAmountUSD && Math.abs(tx.totalAmountUSD) > 0) {
+        lotTotalCost = Math.abs(tx.totalAmountUSD);
+      } else if (effectiveCurrency === 'ILS' && tx.totalAmountILS && Math.abs(tx.totalAmountILS) > 0) {
+        lotTotalCost = Math.abs(tx.totalAmountILS);
+      } else if ((tx.commission || 0) + (tx.additionalFees || 0) > 0) {
+        lotTotalCost = quantity * price + (tx.commission || 0) + (tx.additionalFees || 0);
+      }
+      const unitCost = quantity > 0 ? lotTotalCost / quantity : price;
+
       // Add a new lot
-      lots.push({ quantity, price });
+      lots.push({ quantity, price: unitCost });
       
       // Update holding totals
       holding.quantity += quantity;
-      holding.totalCost += quantity * price;
+      holding.totalCost += lotTotalCost;
       holding.avgPrice = holding.quantity > 0 ? holding.totalCost / holding.quantity : 0;
-      if (tx.currency) {
-        holding.currency = tx.currency;
-      }
       
       // Update name if we have a better one
       if (tx.name && tx.name !== symbol) {
@@ -216,10 +274,20 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
     }
   }
 
-  // Filter out holdings with zero quantity
+  // Filter out holdings with zero quantity and expired options/derivatives
   const activeHoldings = new Map<string, HoldingData>();
   for (const [symbol, holding] of holdingsMap) {
+    if (isExpiredOptionSecurity(symbol, holding.name)) {
+      continue;
+    }
+
     if (holding.quantity > 0.0001) {
+      // Disambiguate Alphabet Class A vs Class C display names cleanly
+      if (symbol === 'GOOG' && holding.name.toLowerCase().includes('alphabet')) {
+        holding.name = 'Alphabet Inc (GOOG)';
+      } else if (symbol === 'GOOGL' && holding.name.toLowerCase().includes('alphabet')) {
+        holding.name = 'Alphabet Inc (GOOGL)';
+      }
       activeHoldings.set(symbol, holding);
     }
   }
@@ -300,7 +368,10 @@ export async function repairLegacyTransactions(): Promise<number> {
     const negativeDeposits = await prisma.transaction.updateMany({
       where: {
         type: 'deposit',
-        totalAmountILS: { lt: 0 },
+        OR: [
+          { totalAmountILS: { lt: 0 } },
+          { name: { contains: 'העברה ל:' } },
+        ],
       },
       data: {
         type: 'withdrawal',
@@ -316,6 +387,7 @@ export async function repairLegacyTransactions(): Promise<number> {
       },
       data: {
         symbol: 'GOOGL',
+        currency: 'USD',
       },
     });
     repairedCount += repairedAlphabet.count;
@@ -328,13 +400,75 @@ export async function repairLegacyTransactions(): Promise<number> {
       },
       data: {
         symbol: 'GOOG',
+        currency: 'USD',
       },
     });
     repairedCount += repairedGoogC.count;
 
+    // Canonicalize all Meitav domestic numeric IDs for US stocks (e.g. 119636 -> NVDA, 112243 -> QQQ, 20001058 -> UBER)
+    await Promise.all(
+      Object.entries(US_SECURITY_IDS).map(async ([numericId, usTicker]) => {
+        const res = await prisma.transaction.updateMany({
+          where: { symbol: numericId },
+          data: { symbol: usTicker, currency: 'USD' },
+        });
+        repairedCount += res.count;
+      })
+    );
+
+    // Fix any US stock / foreign currency transactions that were mistakenly tagged as 'ILS' (e.g. 6-7 digit rawSymbol bug)
+    const repairedUsdCurrency = await prisma.transaction.updateMany({
+      where: {
+        currency: 'ILS',
+        OR: [
+          { symbol: { in: Array.from(KNOWN_US_TICKERS).filter(t => !['SPY', 'VOO'].includes(t)) } },
+          { rawType: { contains: 'חול' } },
+          { rawType: { contains: 'מטח' } },
+          { totalAmountUSD: { gt: 0 } },
+          { totalAmountUSD: { lt: 0 } },
+        ],
+      },
+      data: {
+        currency: 'USD',
+      },
+    });
+    repairedCount += repairedUsdCurrency.count;
+
+    // Remove any internal Meitav tax-shield / bank sweep pseudo-transactions that may have leaked in
+    const deletedInternalTax = await prisma.transaction.deleteMany({
+      where: {
+        OR: [
+          { symbol: { in: ['9993983', '9992983', '9992985', '9992975', '9999905'] } },
+          { name: { contains: 'מגן מס' } },
+          { name: { contains: 'מס ששולם' } },
+          { name: { contains: 'מס לשלם' } },
+          { name: { contains: 'מס עתידי' } },
+          { name: { contains: 'איפוס מגן מס' } },
+          { name: { contains: 'זיכוי מס' } },
+          { name: { contains: 'פח"ק בבנק' } },
+        ],
+      },
+    });
+    repairedCount += deletedInternalTax.count;
+
     if (repairedCount > 0) {
       console.log(`Repaired ${repairedCount} legacy transactions in database`);
     }
+
+    // Delete any lingering holding records for expired options or numeric US security IDs
+    await prisma.holding.deleteMany({
+      where: {
+        OR: [
+          { symbol: { in: ['83135707', '83172544', '86542701', ...Object.keys(US_SECURITY_IDS)] } },
+          { symbol: { startsWith: '831' } },
+          { symbol: { startsWith: '865' } },
+          { name: { contains: '01360M' } },
+          { name: { contains: '001330M' } },
+          { name: { contains: 'מעוף' } },
+        ],
+      },
+    });
+
     return repairedCount;
   } catch (error) {
     console.error('Error during legacy transaction repair:', error);
@@ -358,7 +492,9 @@ export async function deduplicateTransactions(): Promise<{ removedCount: number 
         id: true,
         date: true,
         type: true,
+        rawType: true,
         symbol: true,
+        name: true,
         currency: true,
         quantity: true,
         price: true,
@@ -368,27 +504,53 @@ export async function deduplicateTransactions(): Promise<{ removedCount: number 
       },
     });
 
-    const seenSignatures = new Map<string, string>(); // signature -> primary id
+    const seenSignatures = new Map<string, { id: string; symbol: string | null }>();
     const duplicateIds: string[] = [];
 
     for (const tx of allTransactions) {
-      const dateStr = tx.date.toISOString().split('T')[0];
-      const symbol = (tx.symbol || 'N/A').toUpperCase().replace(/\.US$/i, '').trim();
-      const type = tx.type;
-      const currency = tx.currency || 'USD';
-      const quantity = Math.abs(tx.quantity || 0).toFixed(3);
-      const total = Math.round(
-        currency === 'USD'
-          ? Math.abs(tx.totalAmountUSD || 0)
-          : Math.abs(tx.totalAmountILS || 0)
+      // NEVER delete legitimate multiple option contracts/day-trades or bonus split events:
+      if (
+        isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType) ||
+        tx.type === 'split' ||
+        tx.type === 'stock_dividend'
+      ) {
+        continue;
+      }
+
+      const dateStr = formatIsraelDate(tx.date);
+      const rawTotalUSD = Math.abs(tx.totalAmountUSD || 0);
+      const rawTotalILS = Math.abs(tx.totalAmountILS || 0);
+      const effectiveCurrency = rawTotalUSD > 0 ? 'USD' : (tx.currency || 'USD');
+
+      let effectiveType = tx.type;
+      if (effectiveType === 'deposit' && (tx.totalAmountILS || 0) < 0) {
+        effectiveType = 'withdrawal';
+      }
+
+      const symbol = canonicalizeSymbolForHash(
+        tx.symbol,
+        effectiveType,
+        effectiveCurrency,
+        tx.totalAmountUSD
       );
+      const quantity = Math.abs(tx.quantity || 0).toFixed(3);
+      const total = Math.round(rawTotalUSD > 0 ? rawTotalUSD : rawTotalILS);
 
-      const signature = `${dateStr}_${type}_${symbol}_${currency}_${quantity}_${total}`;
+      const signature = `${dateStr}_${effectiveType}_${symbol}_${effectiveCurrency}_${quantity}_${total}`;
 
-      if (seenSignatures.has(signature)) {
-        duplicateIds.push(tx.id);
+      const existing = seenSignatures.get(signature);
+      if (existing) {
+        // For USD dividends/taxes, prefer keeping the row with a specific stock symbol (e.g. MSFT) over generic '99028'
+        const existingIsGeneric = !existing.symbol || existing.symbol === '99028' || existing.symbol === 'USD';
+        const currentHasTicker = Boolean(tx.symbol && tx.symbol !== '99028' && tx.symbol !== 'USD');
+        if (symbol === 'USD_DIV_TAX' && existingIsGeneric && currentHasTicker) {
+          duplicateIds.push(existing.id);
+          seenSignatures.set(signature, { id: tx.id, symbol: tx.symbol });
+        } else {
+          duplicateIds.push(tx.id);
+        }
       } else {
-        seenSignatures.set(signature, tx.id);
+        seenSignatures.set(signature, { id: tx.id, symbol: tx.symbol });
       }
     }
 
@@ -416,48 +578,51 @@ export async function deduplicateTransactions(): Promise<{ removedCount: number 
  * This updates the Holding table in the database
  */
 export async function syncHoldings(): Promise<void> {
-  // First auto-deduplicate any overlapping/duplicate transactions
-  await deduplicateTransactions();
-
-  // Next auto-repair any corrupted/legacy transactions if present
+  // 1. Repair corrupted/legacy transactions FIRST so symbols, types, and currencies are canonical
   await repairLegacyTransactions();
+
+  // 2. Deduplicate overlapping/duplicate transactions using canonical signatures
+  await deduplicateTransactions();
 
   const calculatedHoldings = await calculateHoldings();
 
   // Get existing holdings from DB
   const existingHoldings = await prisma.holding.findMany();
-  const existingSymbols = new Set(existingHoldings.map(h => h.symbol));
 
-  // Upsert each calculated holding
-  for (const [symbol, holding] of calculatedHoldings) {
-    await prisma.holding.upsert({
-      where: { symbol },
-      create: {
-        symbol: holding.symbol,
-        name: holding.name,
-        quantity: holding.quantity,
-        avgPrice: holding.avgPrice,
-        totalCost: holding.totalCost,
-        currency: holding.currency,
-      },
-      update: {
-        name: holding.name,
-        quantity: holding.quantity,
-        avgPrice: holding.avgPrice,
-        totalCost: holding.totalCost,
-        currency: holding.currency,
-      },
-    });
-  }
+  // Upsert each calculated holding in parallel
+  await Promise.all(
+    Array.from(calculatedHoldings.entries()).map(([symbol, holding]) =>
+      prisma.holding.upsert({
+        where: { symbol },
+        create: {
+          symbol: holding.symbol,
+          name: holding.name,
+          quantity: holding.quantity,
+          avgPrice: holding.avgPrice,
+          totalCost: holding.totalCost,
+          currency: holding.currency,
+        },
+        update: {
+          name: holding.name,
+          quantity: holding.quantity,
+          avgPrice: holding.avgPrice,
+          totalCost: holding.totalCost,
+          currency: holding.currency,
+        },
+      })
+    )
+  );
 
-  // Delete holdings that no longer exist (sold completely)
+  // Delete holdings that no longer exist (sold completely or expired options)
   const calculatedSymbols = new Set(calculatedHoldings.keys());
-  for (const existing of existingHoldings) {
-    if (!calculatedSymbols.has(existing.symbol)) {
-      await prisma.holding.delete({
-        where: { id: existing.id },
-      });
-    }
+  const idsToDelete = existingHoldings
+    .filter(existing => !calculatedSymbols.has(existing.symbol))
+    .map(existing => existing.id);
+
+  if (idsToDelete.length > 0) {
+    await prisma.holding.deleteMany({
+      where: { id: { in: idsToDelete } },
+    });
   }
 }
 

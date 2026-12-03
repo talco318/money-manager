@@ -33,7 +33,7 @@ interface UsePortfolioResult {
   lastUpdated: Date | null;
 }
 
-const CACHE_KEY = 'mm_portfolio_cache_v2';
+const CACHE_KEY = 'mm_portfolio_cache_v3';
 
 export function usePortfolio(): UsePortfolioResult {
   const [holdings, setHoldings] = useState<HoldingWithMarketData[]>([]);

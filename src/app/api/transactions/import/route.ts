@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseExcelFile, createTransactionHash } from '@/lib/excel';
 import prisma from '@/lib/prisma';
-import { syncHoldings, deduplicateTransactions } from '@/lib/holdings';
+import { syncHoldings, deduplicateTransactions, repairLegacyTransactions } from '@/lib/holdings';
 import { TransactionInput } from '@/types';
 
 export async function POST(request: NextRequest) {
@@ -42,6 +42,10 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Canonicalize & deduplicate existing DB records first so hash comparison matches cleanly
+    await repairLegacyTransactions();
+    await deduplicateTransactions();
 
     // Get existing transaction hashes for duplicate detection
     // Must include all fields used by createTransactionHash
@@ -128,8 +132,10 @@ export async function POST(request: NextRequest) {
         })),
       });
 
-      // Auto-deduplicate and recalculate holdings after import
-      await deduplicateTransactions();
+      // Recalculate holdings (includes canonical repair & deduplication) after import
+      await syncHoldings();
+    } else {
+      // Even if 0 new rows were inserted, ensure holdings table is synced cleanly
       await syncHoldings();
     }
 

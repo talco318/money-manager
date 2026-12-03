@@ -5,5 +5,6 @@ export {
   calculateCashBalance,
   calculateDeposits,
   getPortfolioStats,
-  repairLegacyTransactions 
+  repairLegacyTransactions,
+  isExpiredOptionSecurity,
 } from './calculator';

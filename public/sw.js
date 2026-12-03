@@ -1,6 +1,5 @@
-const CACHE_NAME = 'money-manager-v2';
+const CACHE_NAME = 'money-manager-v3';
 const STATIC_ASSETS = [
-  '/',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
@@ -44,17 +43,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never cache API or auth routes in service worker to avoid stale financial data
+  // Never cache API, auth, login, or Next data routes in service worker to avoid stale financial/auth state
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_next/data/')) {
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/_next/data/') ||
+    url.pathname.startsWith('/login')
+  ) {
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        // If response is valid, clone and update cache for static assets
-        if (response && response.status === 200 && response.type === 'basic') {
+        // Only cache static non-redirected 200 assets (not redirected auth pages)
+        if (
+          response &&
+          response.status === 200 &&
+          response.type === 'basic' &&
+          !response.redirected
+        ) {
           const responseToCache = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);

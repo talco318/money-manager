@@ -40,6 +40,8 @@ export function Dashboard() {
   const totalPnL = summary?.totalPnL || 0;
   const totalPnLILS = summary?.totalPnLILS ?? (totalPnL * usdIlsRate);
   const totalPnLPercent = summary?.totalPnLPercent || 0;
+  const unrealizedPnLILS = summary?.unrealizedPnLILS || 0;
+  const unrealizedPnLPercent = summary?.unrealizedPnLPercent || 0;
   const netDepositsILS = summary?.netDepositsILS || 0;
   const dayChange = summary?.dayChange || 0;
   const dayChangePercent = summary?.dayChangePercent || 0;
@@ -215,12 +217,12 @@ export function Dashboard() {
         />
         <StatCard
           title="רווח/הפסד כולל"
-          value={isLoading ? '---' : fmt(totalPnLILS, 'ILS')}
+          value={isLoading ? '---' : `${isProfitable ? '+' : ''}${fmt(totalPnLILS, 'ILS')}`}
           subtitle={
             isLoading
               ? '---'
               : netDepositsILS > 0
-              ? `${fmt(totalPnL, 'USD')} • הפקדות נטו: ${fmt(netDepositsILS, 'ILS')}`
+              ? `ניירות פתוחים: ${unrealizedPnLILS >= 0 ? '+' : ''}${fmt(unrealizedPnLILS, 'ILS')} (${unrealizedPnLPercent >= 0 ? '+' : ''}${unrealizedPnLPercent.toFixed(1)}%) • הפקדות נטו: ${fmt(netDepositsILS, 'ILS')}`
               : fmt(totalPnL, 'USD')
           }
           trend={isLoading ? undefined : { value: totalPnLPercent, isPositive: isProfitable }}

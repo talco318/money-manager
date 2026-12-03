@@ -254,22 +254,35 @@ export function HoldingsTable({ holdings, isLoading, usdIlsRate = 3.7, cashBalan
           )}
         </tbody>
 
-        {cashBalances && (
-          <tfoot>
-            <tr className="border-t-2 border-gray-200 dark:border-gray-700 font-bold bg-gray-50 dark:bg-gray-800/50">
-              <td colSpan={7} className="py-3 px-4 text-right text-gray-900 dark:text-white">
-                סה"כ שווי התיק (כולל יתרות מזומן שקליות ודולריות):
-              </td>
-              <td className="py-3 px-4 text-blue-600 dark:text-blue-400 text-base font-extrabold">
-                {formatNumber(
-                  holdings.reduce((sum, h) => sum + (h.currentValueILS || 0), 0) + (cashBalances.totalILS || 0),
-                  0
-                )} ₪
-              </td>
-              <td className="py-3 px-4"></td>
-            </tr>
-          </tfoot>
-        )}
+        {cashBalances && (() => {
+          const openValueILS = holdings.reduce((sum, h) => sum + (h.currentValueILS || 0), 0);
+          const openCostILS = holdings.reduce((sum, h) => sum + (h.totalCostILS || 0), 0);
+          const openPnLILS = openValueILS - openCostILS;
+          const openPnLPct = openCostILS > 0 ? (openPnLILS / openCostILS) * 100 : 0;
+          const isOpenPositive = openPnLILS >= 0;
+          return (
+            <tfoot>
+              <tr className="border-t-2 border-gray-200 dark:border-gray-700 font-bold bg-gray-50 dark:bg-gray-800/50">
+                <td colSpan={7} className="py-3 px-4 text-right text-gray-900 dark:text-white">
+                  סה&quot;כ שווי התיק (כולל יתרות מזומן שקליות ודולריות):
+                </td>
+                <td className="py-3 px-4 text-blue-600 dark:text-blue-400 text-base font-extrabold">
+                  {maskAmount(`${formatNumber(openValueILS + (cashBalances.totalILS || 0), 0)} ₪`)}
+                </td>
+                <td className="py-3 px-4">
+                  <div className={`inline-flex flex-col px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    isOpenPositive
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                      : 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400'
+                  }`}>
+                    <span>{isOpenPositive ? '+' : ''}{fmt(openPnLILS, 'ILS')}</span>
+                    <span className="text-[10px] opacity-80">{formatPercent(openPnLPct)}</span>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          );
+        })()}
       </table>
     </div>
   );

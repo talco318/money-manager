@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { syncHoldings, getPortfolioStats, calculateCashBalance } from '@/lib/holdings';
+import { syncHoldings, getPortfolioStats, calculateCashBalance, isExpiredOptionSecurity } from '@/lib/holdings';
+import { US_SECURITY_IDS } from '@/lib/excel/meitavParser';
+
+// Ensure DB repair + deduplication + FIFO sync runs automatically at least once per server instance
+let initialSyncCompleted = false;
 
 // GET - Fetch all holdings with optional recalculation
 export async function GET(request: NextRequest) {
@@ -8,9 +12,10 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const refresh = searchParams.get('refresh') === 'true';
 
-    // Recalculate holdings only if explicitly requested (e.g. manual refresh)
-    if (refresh) {
+    // Run deep sync on explicit refresh or automatically on initial load of this instance
+    if (refresh || !initialSyncCompleted) {
       await syncHoldings();
+      initialSyncCompleted = true;
     }
 
     // Fetch holdings and cash balance in parallel
@@ -21,13 +26,23 @@ export async function GET(request: NextRequest) {
       calculateCashBalance(),
     ]);
 
-    // Get portfolio stats and deposits (reusing fetched holdings)
-    const stats = await getPortfolioStats(holdings);
+    // Filter out any expired options or closed zero-quantity entries
+    const activeHoldings = holdings.filter(
+      h => h.quantity > 0.0001 && !isExpiredOptionSecurity(h.symbol, h.name) && !US_SECURITY_IDS[h.symbol]
+    );
+
+    // If lingering expired options or legacy numeric IDs were found in DB, trigger full sync asynchronously
+    if (activeHoldings.length !== holdings.length) {
+      syncHoldings().catch(console.error);
+    }
+
+    // Get portfolio stats and deposits (reusing clean active holdings)
+    const stats = await getPortfolioStats(activeHoldings);
 
     return NextResponse.json({
       success: true,
       data: {
-        holdings,
+        holdings: activeHoldings,
         cashBalance,
         deposits: stats.deposits,
         stats: {

@@ -54,6 +54,25 @@ export default function RootLayout({
 }) {
   return (
     <html lang="he" dir="rtl" className={`${geistSans.variable} ${geistMono.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.__deferredPwaPrompt = null;
+              window.addEventListener('beforeinstallprompt', function(e) {
+                e.preventDefault();
+                window.__deferredPwaPrompt = e;
+                window.dispatchEvent(new CustomEvent('pwa-prompt-ready'));
+              });
+              if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
+                });
+              }
+            `,
+          }}
+        />
+      </head>
       <body className="min-h-screen bg-gray-50 dark:bg-gray-900">
         <AuthProvider>
           <SecurityProvider>

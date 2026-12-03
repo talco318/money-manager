@@ -379,3 +379,4 @@ export function CpiTaxShield({ stats, isLoading }: CpiTaxShieldProps) {
     </div>
   );
 }
+

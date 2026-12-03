@@ -370,3 +370,4 @@ export function BehavioralAudit({ stats, isLoading }: BehavioralAuditProps) {
     </div>
   );
 }
+
