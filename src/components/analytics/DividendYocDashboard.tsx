@@ -346,7 +346,9 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
                         }`}
                       >
                         {isReinvesting
-                          ? 'צוברת דיבידנד (UCITS)'
+                          ? 'צוברת דיבידנד (ללא חלוקה)'
+                          : h.frequency === 'monthly'
+                          ? 'חודשי'
                           : h.frequency === 'quarterly'
                           ? 'רבעוני'
                           : h.frequency === 'semi-annual'
@@ -387,8 +389,8 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
 
                     <td className="py-3 px-3 text-left font-black text-gray-900 dark:text-white">
                       {isReinvesting ? (
-                        <span className="text-[11px] font-normal text-purple-600 dark:text-purple-400">
-                          {formatILS(h.projectedAnnualIncomeILS)} (מושקע מחדש)
+                        <span className="text-[11px] font-medium text-purple-600 dark:text-purple-400">
+                          ₪0 מזומן (צוברת פנימית)
                         </span>
                       ) : (
                         formatILS(h.projectedAnnualIncomeILS)

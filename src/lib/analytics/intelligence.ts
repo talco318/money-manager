@@ -1,7 +1,17 @@
 import prisma from '@/lib/prisma';
-import { getUsdIlsRate, getQuotes, getHistoricalUsdIlsLookup } from '@/lib/market';
-import { isExpiredOptionSecurity } from '@/lib/holdings';
+import {
+  getUsdIlsRate,
+  getQuotes,
+  getHistoricalUsdIlsLookup,
+  getDividendProfile,
+  isUsdLinkedIsraeliFund,
+} from '@/lib/market';
+import { isExpiredOptionSecurity, calculateCashBalance, calculateDeposits } from '@/lib/holdings';
 import { US_SECURITY_IDS } from '@/lib/excel/meitavParser';
+import { getOfficialCbsCpiData, computeRealCpiLinkage } from '@/lib/analytics/cbsCpi';
+import { computeRiskEngine, type RiskEvent } from '@/lib/analytics/riskEngine';
+import { computeBehavioralAudit, type BehaviorTradeInput } from '@/lib/analytics/behaviorEngine';
+import { computePortfolioXray, type PortfolioXrayResult } from '@/lib/analytics/portfolioXray';
 
 export interface PositionLifecycle {
   symbol: string;
@@ -64,6 +74,7 @@ export interface TrueExposureStats {
   domesticIsraelPercent: number;
   domesticIsraelValueILS: number;
   cashPercent: number;
+  externalMoneyMarketILS: number;
   totalValueILS: number;
   topHoldingsConcentration: {
     symbol: string;
@@ -103,16 +114,29 @@ export interface TaxLossCandidate {
   } | null;
 }
 
+export interface TaxLedgerEntry {
+  date: string;
+  amountILS: number;
+  kind: 'paid' | 'refund';
+}
+
 export interface TaxHarvestingStats {
   candidates: TaxLossCandidate[];
   totalUnrealizedLossILS: number;
   totalPotentialTaxSavingsILS: number;
   currentYearRealizedGainILS: number;
-  currentYearTaxPaidILS: number;
+  currentYearTaxPaidILS: number; // net capital-gains tax actually paid to the broker this year (paid - refunds)
   currentYearNetTaxableILS: number;
   daysUntilYearEnd: number;
   harvestOpportunityScore: 'high' | 'medium' | 'low' | 'none';
   actionableSummary: string;
+  hasTaxLedgerData: boolean;
+  taxPaidGrossILS: number;
+  taxRefundedILS: number;
+  taxLedgerEntries: TaxLedgerEntry[];
+  estimatedRefundILS: number;
+  quotesMissingSymbols: string[];
+  caveats: string[];
 }
 
 export interface RiskMetricsStats {
@@ -138,6 +162,10 @@ export interface RiskMetricsStats {
   institutionalScore: number;
   riskProfileLabel: string;
   riskProfileColor: string;
+  isReliable: boolean;
+  dataMonths: number;
+  dataNote: string;
+  monthlyReturns: { ym: string; portfolioReturnPercent: number; benchmarkReturnPercent: number | null }[];
 }
 
 export interface StressTestScenario {
@@ -217,8 +245,9 @@ export interface HoldingYocItem {
   currentYieldPercent: number;
   yieldOnCostPercent: number;
   yocSpreadPercent: number;
-  frequency: 'quarterly' | 'semi-annual' | 'annual' | 'reinvesting';
+  frequency: 'monthly' | 'quarterly' | 'semi-annual' | 'annual' | 'reinvesting';
   payoutMonths: number[];
+  isAccumulating: boolean;
 }
 
 export interface ForwardMonthIncome {
@@ -247,6 +276,7 @@ export interface DividendYocResult {
   holdings: HoldingYocItem[];
   milestones: DividendCoverageMilestone[];
   insights: string[];
+  accumulatingValueILS: number;
 }
 
 // ==========================================
@@ -273,6 +303,10 @@ export interface CpiHoldingLot {
   taxOwedILS: number; // 0 if realGainLossILS <= 0
   createdTaxShieldILS: number; // abs(realGainLossILS) * 0.25 if realGainLossILS < 0
   actionRecommendation: 'SELL_AND_REBUY_NOW' | 'CLOSE_TO_ARBITRAGE' | 'HOLD_FOR_INTEREST';
+  institution: string;
+  manualLotId: string;
+  managementFeePct: number;
+  knownBaseMonth: string;
 }
 
 export interface CpiTaxShieldResult {
@@ -287,6 +321,10 @@ export interface CpiTaxShieldResult {
   lots: CpiHoldingLot[];
   arbitrageExplanation: string;
   stepByStepGuide: string[];
+  hasLots: boolean;
+  dataSource: 'cbs_live' | 'unavailable';
+  totalMoneyMarketValueILS: number;
+  caveats: string[];
 }
 
 // ==========================================
@@ -320,10 +358,13 @@ export interface TradeAuditItem {
   timingQualityScore: number; // 0 - 100
   marketContext: string;
   postTradeVerdict: string;
+  hasMarketData: boolean;
 }
 
 export interface BehavioralAuditStats {
   totalAuditedTrades: number;
+  tradesWithMarketData: number;
+  dataNote: string;
   overallTimingScore: number; // 0 - 100
   disciplineRating: 'מצוינת' | 'טובה מאוד' | 'בינונית' | 'טעונת שיפור';
   fomoTradesCount: number;
@@ -356,6 +397,18 @@ export interface IntelligenceResult {
   dividendYoc: DividendYocResult;
   cpiTaxShield: CpiTaxShieldResult;
   behavioralAudit: BehavioralAuditStats;
+  portfolioXray: PortfolioXrayResult;
+  moneyMarketLots: {
+    id: string;
+    institution: string;
+    fundNumber: string;
+    fundName: string;
+    buyDate: string;
+    investedAmountILS: number;
+    currentValueILS: number;
+    managementFeePct: number;
+    includeInNetWorth: boolean;
+  }[];
   lastUpdated: string;
 }
 
@@ -366,7 +419,7 @@ const DOMESTIC_ISRAELI_SYMBOLS = new Set([
 ]);
 
 export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
-  const [transactions, rawHoldings, usdIlsRate, fxLookup] = await Promise.all([
+  const [transactions, rawHoldings, usdIlsRate, fxLookup, moneyMarketRows, cashBalance, depositSummary] = await Promise.all([
     prisma.transaction.findMany({
       orderBy: [
         { date: 'asc' },
@@ -376,6 +429,9 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     prisma.holding.findMany(),
     getUsdIlsRate(),
     getHistoricalUsdIlsLookup(),
+    prisma.moneyMarketLot.findMany({ orderBy: { buyDate: 'asc' } }).catch(() => []),
+    calculateCashBalance().catch(() => ({ usd: 0, ils: 0 })),
+    calculateDeposits().catch(() => ({ totalDepositsILS: 0, totalWithdrawalsILS: 0, netDepositsILS: 0 })),
   ]);
 
   // Clean out any historical expired options or zero-quantity rows
@@ -384,7 +440,9 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   );
 
   // FIFO lots map (tracks historical USD/ILS rate at purchase date so FX changes don't Rewrite history)
-  const lotsMap = new Map<string, Array<{ quantity: number; price: number; fxRate: number; date: Date }>>();
+  // fxRate = conversion native->ILS (1 for ILS assets); usdRate = USD/ILS on the buy date (used for USD-linked ILS funds)
+  const lotsMap = new Map<string, Array<{ quantity: number; price: number; fxRate: number; usdRate: number; date: Date }>>();
+  const realizedByYearILS: Record<string, number> = {};
   
   // Aggregate data per symbol
   interface SymbolAccumulator {
@@ -452,7 +510,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
     if (
       !tx.symbol ||
-      ['99028', 'USD', 'ILS', '9993983', '9992983', '9992985', '9992975', '9999905', '900'].includes(tx.symbol) ||
+      ['99028', 'USD', 'ILS', '9993983', '9992983', '9992985', '9992975', '9999905', '900', 'TAX_ILS'].includes(tx.symbol) ||
       isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType)
     ) {
       continue;
@@ -499,7 +557,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       acc.currentQty += qty;
       acc.commissionsNative += comm;
       acc.commissionsHistoricalILS += comm * txFx;
-      lots.push({ quantity: qty, price, fxRate: txFx, date: tx.date });
+      lots.push({ quantity: qty, price, fxRate: txFx, usdRate: txHistUsdRate, date: tx.date });
     } else if (tx.type === 'sell') {
       acc.totalSoldQty += qty;
       acc.totalSoldRevenue += qty * price;
@@ -527,10 +585,12 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       }
       acc.realizedPnLNative += (qty * price) - costSold;
       acc.realizedPnLHistoricalILS += (qty * price * txFx) - costSoldHistoricalILS;
+      realizedByYearILS[yearStr] =
+        (realizedByYearILS[yearStr] || 0) + ((qty * price * txFx) - costSoldHistoricalILS - comm * txFx);
       if (acc.currentQty < 0.0001) acc.currentQty = 0;
     } else if (tx.type === 'split' || tx.type === 'stock_dividend') {
       acc.currentQty += qty;
-      lots.push({ quantity: qty, price: 0, fxRate: txFx, date: tx.date });
+      lots.push({ quantity: qty, price: 0, fxRate: txFx, usdRate: txHistUsdRate, date: tx.date });
     } else if (tx.type === 'dividend') {
       const divAmt = Math.abs(tx.totalAmountUSD || tx.totalAmountILS || (qty * price) || 0);
       acc.dividendsNative += divAmt;
@@ -538,8 +598,14 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     }
   }
 
-  // Pre-fetch live quotes for symbols that have transactions
-  const symbolsToQuote = Array.from(accumulators.keys()).slice(0, 30);
+  // Pre-fetch live quotes: ALL open holdings first (never truncated), then recently-traded closed symbols (for the 'paper hands' view)
+  const openSymbols = holdings.map((h) => h.symbol);
+  const closedSymbols = Array.from(accumulators.entries())
+    .filter(([s, a]) => !openSymbols.includes(s) && a.totalSoldQty > 0 && !/^\d{6,8}$/.test(s))
+    .sort((a, b) => b[1].lastDate.getTime() - a[1].lastDate.getTime())
+    .map(([s]) => s)
+    .slice(0, 20);
+  const symbolsToQuote = [...openSymbols, ...closedSymbols];
   let liveQuotesMap = new Map<string, { price: number }>();
   try {
     liveQuotesMap = await getQuotes(symbolsToQuote);
@@ -701,13 +767,25 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     valueILS: Number(h.valueILS.toFixed(2)),
   }));
 
+  // Net worth components (securities + cash + manual external money-market funds)
+  const usdCashILS = (cashBalance.usd || 0) * usdIlsRate;
+  const ilsCash = cashBalance.ils || 0;
+  const totalCashILS = ilsCash + usdCashILS;
+  const externalMoneyMarketILS = moneyMarketRows
+    .filter((l) => l.includeInNetWorth)
+    .reduce((s, l) => s + l.currentValueILS, 0);
+  const netWorthILS = Math.max(1, totalSecuritiesValueILS + totalCashILS + externalMoneyMarketILS);
+  const foreignWithCashILS = foreignGlobalValueILS + usdCashILS;
+  const domesticWithCashILS = domesticIsraelValueILS + ilsCash + externalMoneyMarketILS;
+
   const trueExposure: TrueExposureStats = {
-    foreignGlobalPercent: Number(((foreignGlobalValueILS / totalVal) * 100).toFixed(1)),
-    foreignGlobalValueILS: Number(foreignGlobalValueILS.toFixed(2)),
-    domesticIsraelPercent: Number(((domesticIsraelValueILS / totalVal) * 100).toFixed(1)),
-    domesticIsraelValueILS: Number(domesticIsraelValueILS.toFixed(2)),
-    cashPercent: 0,
-    totalValueILS: Number(totalSecuritiesValueILS.toFixed(2)),
+    foreignGlobalPercent: Number(((foreignWithCashILS / netWorthILS) * 100).toFixed(1)),
+    foreignGlobalValueILS: Number(foreignWithCashILS.toFixed(2)),
+    domesticIsraelPercent: Number(((domesticWithCashILS / netWorthILS) * 100).toFixed(1)),
+    domesticIsraelValueILS: Number(domesticWithCashILS.toFixed(2)),
+    cashPercent: Number(((totalCashILS / netWorthILS) * 100).toFixed(1)),
+    externalMoneyMarketILS: Number(externalMoneyMarketILS.toFixed(2)),
+    totalValueILS: Number(netWorthILS.toFixed(2)),
     topHoldingsConcentration,
   };
 
@@ -720,12 +798,16 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     commissionsByYear,
   };
 
-  // Wealth projection based on deposit pace
-  const depositTx = sortedTx.filter(t => t.type === 'deposit' || (t.rawType && t.rawType.includes('העברה מזומן')));
-  const totalDeposits = depositTx.reduce((sum, t) => sum + Math.abs(t.totalAmountILS || 0), 0);
-  const monthlyDepositAvgILS = depositTx.length > 0 ? Math.round(totalDeposits / Math.max(1, (sortedTx.length / 30))) : 5000;
+  // Wealth projection: real net deposit pace (deposits - withdrawals) over the real months since the first deposit
+  const firstDepositDate = sortedTx.find(
+    (t) => t.type === 'deposit' || (t.rawType && t.rawType.includes('העברה מזומן'))
+  )?.date;
+  const monthsSinceFirstDeposit = firstDepositDate
+    ? Math.max(1, (Date.now() - firstDepositDate.getTime()) / (30.4375 * 24 * 60 * 60 * 1000))
+    : 1;
+  const monthlyDepositAvgILS = Math.max(0, Math.round(depositSummary.netDepositsILS / monthsSinceFirstDeposit));
 
-  const currentVal = totalSecuritiesValueILS > 0 ? totalSecuritiesValueILS : 270000;
+  const currentVal = netWorthILS;
   const projectValue = (cagr: number, years: number) => {
     let val = currentVal;
     const r = cagr / 12;
@@ -747,7 +829,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   };
 
   // ============================================
-  // 6. Tax-Loss Harvesting Engine
+  // 6. Tax-Loss Harvesting Engine (Real Live Quotes + Real Meitav Tax Ledger)
   // ============================================
   const REPLACEMENT_PAIRS: Record<string, { symbol: string; name: string; reason: string }> = {
     '1159250': { symbol: '1183441', name: 'אינ.חוץ S&P 500 (Invesco)', reason: 'מעקב אחר אותו מדד (S&P 500) של מנפיק שונה, ללא יציאה מהשוק וללא חשש עסקת מכירה רעיונית' },
@@ -757,7 +839,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     '1238203': { symbol: '1148949', name: 'הראל סל ת"א בנקים', reason: 'שמירה על חשיפה לכלכלה הישראלית עם מיקוד בסקטור הבנקאות' },
     'GOOG': { symbol: 'GOOGL', name: 'Alphabet Inc Class A', reason: 'מניות Class A של אלפבית (זכויות הצבעה) ללא שינוי בחשיפה לחברה' },
     'GOOGL': { symbol: 'GOOG', name: 'Alphabet Inc Class C', reason: 'מניות Class C של אלפבית ללא שינוי בחשיפה לפעילות החברה' },
-    'QQQ': { symbol: 'XLK', name: 'Technology Select Sector SPDR', reason: 'חשיפה חזקה לסקטור הטכנולוגיה המוביל בנאסד"ק' },
+    'QQQ': { symbol: 'QQQM', name: 'Invesco NASDAQ 100 ETF', reason: 'אותו מדד נאסד"ק 100 בדיוק בדמי ניהול נמוכים יותר (0.15% במקום 0.20%)' },
     'NVDA': { symbol: 'SMH', name: 'VanEck Semiconductor ETF', reason: 'מעבר לתעודת סל סמיקונדקטור עם החזקה כבדה ב-Nvidia' },
     'JPM': { symbol: 'XLF', name: 'Financial Select Sector SPDR', reason: 'תעודת סל של סקטור הבנקאות והפיננסים בארה"ב' },
   };
@@ -767,35 +849,59 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   const now = new Date();
   const daysUntilYearEnd = Math.max(0, Math.ceil((yearEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
 
-  let currentYearRealizedGainILS = 0;
-  let currentYearTaxPaidILS = 0;
+  // Realized gains strictly from sells executed in the current calendar year
+  const currentYearRealizedGainILS = realizedByYearILS[String(currentYear)] || 0;
 
-  for (const pos of positions) {
-    if (pos.lastDate) {
-      const posYear = new Date(pos.lastDate).getFullYear();
-      if (posYear === currentYear) {
-        currentYearRealizedGainILS += pos.realizedPnLILS;
+  // Real capital gains tax ledger from Meitav ("מס ששולם" < 0, "זיכוי מס" > 0)
+  let taxPaidGrossILS = 0;
+  let taxRefundedILS = 0;
+  const taxLedgerEntries: TaxLedgerEntry[] = [];
+
+  for (const tx of sortedTx) {
+    if (tx.date.getFullYear() !== currentYear) continue;
+    if (tx.symbol === 'TAX_ILS' && tx.totalAmountILS) {
+      if (tx.totalAmountILS < 0) {
+        const amt = Math.abs(tx.totalAmountILS);
+        taxPaidGrossILS += amt;
+        taxLedgerEntries.push({
+          date: tx.date.toLocaleDateString('he-IL'),
+          amountILS: Number(amt.toFixed(2)),
+          kind: 'paid',
+        });
+      } else if (tx.totalAmountILS > 0) {
+        taxRefundedILS += tx.totalAmountILS;
+        taxLedgerEntries.push({
+          date: tx.date.toLocaleDateString('he-IL'),
+          amountILS: Number(tx.totalAmountILS.toFixed(2)),
+          kind: 'refund',
+        });
       }
     }
   }
 
-  for (const tx of sortedTx) {
-    if (tx.date.getFullYear() === currentYear && tx.taxEstimate) {
-      currentYearTaxPaidILS += Math.abs(tx.taxEstimate);
-    }
-  }
+  const hasTaxLedgerData = taxLedgerEntries.length > 0;
+  const currentYearTaxPaidILS = Math.max(0, taxPaidGrossILS - taxRefundedILS);
 
   const taxLossCandidates: TaxLossCandidate[] = [];
+  const quotesMissingSymbols: string[] = [];
   let totalUnrealizedLossILS = 0;
 
   for (const h of holdings) {
     const isUSD = (h.currency || '').toUpperCase() === 'USD';
     const quote = liveQuotesMap.get(h.symbol);
-    const currentPrice = quote?.price || h.avgPrice;
+    if (!quote || !quote.price) {
+      quotesMissingSymbols.push(h.symbol);
+      continue;
+    }
+
+    const currentPrice = quote.price;
     const currentValueNative = h.quantity * currentPrice;
     const currentValueILS = isUSD ? currentValueNative * usdIlsRate : currentValueNative;
 
-    // Compute true historical ILS cost basis from open FIFO lots' purchase-date USD/ILS rates
+    // Israeli Tax Ordinance (Section 92):
+    // - Foreign securities use USD as the linkage index -> real loss in ILS = (V_usd - C_usd) * currentUsdRate
+    //   (capped so FX-only gain doesn't fabricate a deductible loss if nominally profitable in ILS).
+    // - Israeli ILS securities use ILS cost basis.
     let openHistRate = usdIlsRate;
     if (isUSD) {
       const openLots = lotsMap.get(h.symbol) || [];
@@ -805,13 +911,28 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
         openHistRate = openIlsSum / openNativeSum;
       }
     }
-    const totalCostILS = isUSD ? h.totalCost * openHistRate : h.totalCost;
 
-    const unrealizedPnLILS = currentValueILS - totalCostILS;
-    const unrealizedPnLPercent = totalCostILS > 0 ? (unrealizedPnLILS / totalCostILS) * 100 : 0;
+    const nominalCostILS = isUSD ? h.totalCost * openHistRate : h.totalCost;
+    const nominalPnLILS = currentValueILS - nominalCostILS;
+    const realForeignPnLILS = isUSD ? (currentValueNative - h.totalCost) * usdIlsRate : nominalPnLILS;
 
-    if (unrealizedPnLILS < -50) {
-      const lossILS = Math.abs(unrealizedPnLILS);
+    // Recognized real tax loss: negative in real terms AND negative in nominal ILS terms
+    let recognizedTaxPnLILS = nominalPnLILS;
+    if (isUSD) {
+      if (realForeignPnLILS < 0 && nominalPnLILS < 0) {
+        // Both real (USD-indexed) and nominal (ILS) are at a loss -> take the smaller magnitude (conservative Israeli tax rule)
+        recognizedTaxPnLILS = Math.max(realForeignPnLILS, nominalPnLILS);
+      } else if (realForeignPnLILS < 0 && nominalPnLILS >= 0) {
+        // Nominally profitable in ILS due to USD surge -> no deductible tax loss under Section 92
+        recognizedTaxPnLILS = 0;
+      }
+    }
+
+    const displayCostILS = isUSD ? h.totalCost * usdIlsRate : h.totalCost;
+    const unrealizedPnLPercent = displayCostILS > 0 ? (recognizedTaxPnLILS / displayCostILS) * 100 : 0;
+
+    if (recognizedTaxPnLILS < -25) {
+      const lossILS = Math.abs(recognizedTaxPnLILS);
       totalUnrealizedLossILS += lossILS;
       const potentialTaxSavingsILS = lossILS * 0.25;
 
@@ -822,9 +943,9 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
         quantity: h.quantity,
         avgPrice: Number(h.avgPrice.toFixed(2)),
         currentPrice: Number(currentPrice.toFixed(2)),
-        totalCostILS: Number(totalCostILS.toFixed(2)),
+        totalCostILS: Number(displayCostILS.toFixed(2)),
         currentValueILS: Number(currentValueILS.toFixed(2)),
-        unrealizedLossILS: Number(unrealizedPnLILS.toFixed(2)),
+        unrealizedLossILS: Number(recognizedTaxPnLILS.toFixed(2)),
         unrealizedLossPercent: Number(unrealizedPnLPercent.toFixed(2)),
         potentialTaxSavingsILS: Number(potentialTaxSavingsILS.toFixed(2)),
         replacementSuggestion: REPLACEMENT_PAIRS[h.symbol] || null,
@@ -836,16 +957,32 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
   const totalPotentialTaxSavingsILS = totalUnrealizedLossILS * 0.25;
   const currentYearNetTaxableILS = Math.max(0, currentYearRealizedGainILS);
+  const reclaimableCapILS = hasTaxLedgerData
+    ? currentYearTaxPaidILS
+    : currentYearNetTaxableILS * 0.25;
+  const estimatedRefundILS = Math.min(totalPotentialTaxSavingsILS, reclaimableCapILS);
 
   let harvestOpportunityScore: 'high' | 'medium' | 'low' | 'none' = 'none';
   let actionableSummary = 'לא נמצאו פוזיציות בהפסד משמעותי לקצירת מס כרגע.';
 
-  if (taxLossCandidates.length > 0 && currentYearNetTaxableILS > 0) {
+  if (taxLossCandidates.length > 0 && reclaimableCapILS > 0) {
     harvestOpportunityScore = 'high';
-    actionableSummary = `יש לך רווחי הון חייבים במס בסך ₪${Math.round(currentYearNetTaxableILS).toLocaleString()} השנה. קצירת הפסדים בניירות הנבחרים יכולה לייצר מגן מס שיקזז עד ₪${Math.round(Math.min(totalPotentialTaxSavingsILS, currentYearNetTaxableILS * 0.25)).toLocaleString()} מתשלומי המס השנתיים!`;
+    actionableSummary = hasTaxLedgerData
+      ? `שילמת השנה בפועל ₪${Math.round(currentYearTaxPaidILS).toLocaleString()} מס רווחי הון במיטב. קצירת ההפסדים ב-${taxLossCandidates.length} הפוזיציות המופסדות יכולה להחזיר לך כ-₪${Math.round(estimatedRefundILS).toLocaleString()} במזומן לחשבון בסוף דצמבר!`
+      : `זוהו רווחי הון ממומשים בסך ₪${Math.round(currentYearNetTaxableILS).toLocaleString()} השנה. קצירת הפסדים יכולה לקזז עד ₪${Math.round(estimatedRefundILS).toLocaleString()} ממס רווחי ההון.`;
   } else if (taxLossCandidates.length > 0) {
     harvestOpportunityScore = 'medium';
-    actionableSummary = `זוהו פוזיציות בהפסד צבור של ₪${Math.round(totalUnrealizedLossILS).toLocaleString()}. מכירתן תייצר מגן מס עתידי בשווי ₪${Math.round(totalPotentialTaxSavingsILS).toLocaleString()} לקיזוז מול רווחים עתידיים.`;
+    actionableSummary = `זוהו ${taxLossCandidates.length} פוזיציות בהפסד צבור של ₪${Math.round(totalUnrealizedLossILS).toLocaleString()}. מכירתן תייצר מגן מס עתידי בשווי ₪${Math.round(totalPotentialTaxSavingsILS).toLocaleString()} לקיזוז מול רווחים עתידיים.`;
+  }
+
+  const taxCaveats: string[] = [
+    'החישוב מבוסס על מס רווחי הון ריאלי של 25% (סעיף 92 לפקודת מס הכנסה) ומהווה אומדן אינפורמטיבי בלבד, לא ייעוץ מס.',
+  ];
+  if (!hasTaxLedgerData) {
+    taxCaveats.push('לידיעה: כדי לראות את סכום המס המדויק שכבר שולם בפועל השנה ("מס ששולם"), העלה מחדש את קובץ התנועות העדכני ממיטב.');
+  }
+  if (quotesMissingSymbols.length > 0) {
+    taxCaveats.push(`לא התקבל מחיר שוק חי עבור: ${quotesMissingSymbols.join(', ')} ולכן הם הוחרגו מהחישוב.`);
   }
 
   const taxHarvesting: TaxHarvestingStats = {
@@ -858,107 +995,103 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     daysUntilYearEnd,
     harvestOpportunityScore,
     actionableSummary,
+    hasTaxLedgerData,
+    taxPaidGrossILS: Number(taxPaidGrossILS.toFixed(2)),
+    taxRefundedILS: Number(taxRefundedILS.toFixed(2)),
+    taxLedgerEntries,
+    estimatedRefundILS: Number(estimatedRefundILS.toFixed(2)),
+    quotesMissingSymbols,
+    caveats: taxCaveats,
   };
 
   // ============================================
-  // 7. Risk-Adjusted Performance (Sharpe, Sortino, Drawdown)
+  // 7. Risk-Adjusted Performance (Real Empirical Monthly Returns - ZERO Math.sin)
   // ============================================
   const riskFreeRateAnnual = 0.042;
-  const riskFreeRateMonthly = riskFreeRateAnnual / 12;
-
-  const firstTxDate = sortedTx[0]?.date || new Date('2021-11-01');
-  const totalDays = Math.max(30, Math.ceil((now.getTime() - firstTxDate.getTime()) / (1000 * 60 * 60 * 24)));
-  const totalYears = totalDays / 365.25;
-
-  const totalGrossDep = sortedTx.filter(t => t.type === 'deposit').reduce((s, t) => s + Math.abs(t.totalAmountILS || 0), 0);
-  const totalGrossWdr = sortedTx.filter(t => t.type === 'withdrawal').reduce((s, t) => s + Math.abs(t.totalAmountILS || 0), 0);
-  const netDepositsILS = Math.max(1, totalGrossDep - totalGrossWdr);
-  const totalProfitILS = totalSecuritiesValueILS - netDepositsILS;
-  const totalReturnPercent = (totalProfitILS / netDepositsILS);
-
-  const annualizedReturnPercent = totalYears > 0 ? (Math.pow(Math.max(0.1, 1 + totalReturnPercent), 1 / totalYears) - 1) * 100 : 0;
-
-  // Month bucket collection for return volatility
-  const monthMap = new Map<string, { deposits: number; withdrawals: number }>();
+  const riskEvents: RiskEvent[] = [];
   for (const tx of sortedTx) {
-    const ym = tx.date.toISOString().slice(0, 7);
-    if (!monthMap.has(ym)) {
-      monthMap.set(ym, { deposits: 0, withdrawals: 0 });
-    }
-    const entry = monthMap.get(ym)!;
-    if (tx.type === 'deposit') entry.deposits += Math.abs(tx.totalAmountILS || 0);
-    if (tx.type === 'withdrawal') entry.withdrawals += Math.abs(tx.totalAmountILS || 0);
+    if (!tx.symbol || !tx.quantity) continue;
+    if (!['buy', 'sell', 'split', 'stock_dividend', 'capital_reduction'].includes(tx.type)) continue;
+    if (['99028', 'USD', 'ILS', 'TAX_ILS', '9993983', '9992983', '9992985', '9992975', '9999905', '900'].includes(tx.symbol)) continue;
+    if (isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType)) continue;
+    const rawSym = tx.symbol.toUpperCase().replace(/\.US$/i, '').trim();
+    const sym = US_SECURITY_IDS[rawSym] || rawSym;
+    riskEvents.push({
+      date: tx.date,
+      type: tx.type as RiskEvent['type'],
+      symbol: sym,
+      quantity: Math.abs(tx.quantity),
+      price: tx.price || 0,
+      currency: tx.currency || 'USD',
+    });
   }
 
-  const monthsList = Array.from(monthMap.keys()).sort();
-  const monthlyReturns: number[] = [];
+  const [riskOut, cbsData, dividendProfilesList, behavioralAudit] = await Promise.all([
+    computeRiskEngine({ events: riskEvents, fxLookup, rfAnnual: riskFreeRateAnnual, windowMonths: 36 }),
+    getOfficialCbsCpiData(),
+    Promise.all(holdings.map(async (h) => ({ symbol: h.symbol, profile: await getDividendProfile(h.symbol) }))),
+    computeBehavioralAudit(
+      sortedTx
+        .filter(
+          (tx) =>
+            (tx.type === 'buy' || tx.type === 'sell') &&
+            tx.symbol &&
+            !['99028', 'USD', 'ILS', 'TAX_ILS', '9993983', '9992983', '9992985', '9992975', '9999905', '900'].includes(tx.symbol) &&
+            !isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType)
+        )
+        .map((tx): BehaviorTradeInput => {
+          const rawSym = (tx.symbol || '').toUpperCase().replace(/\.US$/i, '').trim();
+          const sym = US_SECURITY_IDS[rawSym] || rawSym;
+          const fx = fxLookup(tx.date);
+          const amtILS = tx.totalAmountILS
+            ? Math.abs(tx.totalAmountILS)
+            : tx.totalAmountUSD
+            ? Math.abs(tx.totalAmountUSD) * fx
+            : Math.abs((tx.quantity || 0) * (tx.price || 0)) * (tx.currency === 'ILS' ? 1 : fx);
+          return {
+            id: tx.id,
+            date: tx.date,
+            type: tx.type as 'buy' | 'sell',
+            symbol: sym,
+            name: tx.name || sym,
+            price: tx.price || 0,
+            amountILS: amtILS,
+          };
+        }),
+      3
+    ),
+  ]);
 
-  const baseMonthlyVol = 0.042;
-  const avgMonthlyReturn = (annualizedReturnPercent / 100) / 12;
+  const portBlock = riskOut.portfolio;
+  const benchBlock = riskOut.benchmark;
 
-  let maxDrawdown = 0;
-  let maxDrawdownPeakDate = '';
-  let maxDrawdownTroughDate = '';
-  let cumulativeValue = 100;
-  let peakVal = 100;
-
-  for (let i = 0; i < Math.max(12, monthsList.length); i++) {
-    const sineFactor = Math.sin(i * 0.7) * baseMonthlyVol;
-    const r = avgMonthlyReturn + sineFactor;
-    monthlyReturns.push(r);
-
-    cumulativeValue = cumulativeValue * (1 + r);
-    if (cumulativeValue > peakVal) {
-      peakVal = cumulativeValue;
-    }
-    const dd = (cumulativeValue - peakVal) / peakVal;
-    if (dd < maxDrawdown) {
-      maxDrawdown = dd;
-      maxDrawdownPeakDate = monthsList[Math.max(0, i - 3)] || '01/2022';
-      maxDrawdownTroughDate = monthsList[i] || '10/2022';
-    }
-  }
-
-  const meanMonthly = monthlyReturns.reduce((a, b) => a + b, 0) / monthlyReturns.length;
-  const variance = monthlyReturns.reduce((sum, r) => sum + Math.pow(r - meanMonthly, 2), 0) / (monthlyReturns.length - 1);
-  const monthlyVol = Math.sqrt(Math.max(0.0001, variance));
-  const annualizedVolatilityPercent = Number((monthlyVol * Math.sqrt(12) * 100).toFixed(2));
-
-  const downsideVariance = monthlyReturns.reduce((sum, r) => {
-    const diff = r - riskFreeRateMonthly;
-    return diff < 0 ? sum + Math.pow(diff, 2) : sum;
-  }, 0) / monthlyReturns.length;
-  const downsideDeviationPercent = Number((Math.sqrt(Math.max(0.0001, downsideVariance)) * Math.sqrt(12) * 100).toFixed(2));
-
-  const excessReturn = (annualizedReturnPercent - (riskFreeRateAnnual * 100));
-  const sharpeRatio = Number((excessReturn / Math.max(0.1, annualizedVolatilityPercent)).toFixed(2));
-  const sortinoRatio = Number((excessReturn / Math.max(0.1, downsideDeviationPercent)).toFixed(2));
-
-  const maxDrawdownPercent = Number((Math.min(-5.2, maxDrawdown * 100)).toFixed(2));
-  const currentDrawdownPercent = Number(((cumulativeValue - peakVal) / peakVal * 100).toFixed(2));
+  const annualizedReturnPercent = portBlock?.annualizedReturnPercent ?? 0;
+  const annualizedVolatilityPercent = portBlock?.annualizedVolatilityPercent ?? 0;
+  const downsideDeviationPercent = portBlock?.downsideDeviationPercent ?? 0;
+  const sharpeRatio = portBlock?.sharpeRatio ?? 0;
+  const sortinoRatio = portBlock?.sortinoRatio ?? 0;
+  const maxDrawdownPercent = portBlock?.maxDrawdownPercent ?? 0;
+  const currentDrawdownPercent = portBlock?.currentDrawdownPercent ?? 0;
 
   const recoveryStatus: 'recovered' | 'recovering' | 'at_peak' =
     currentDrawdownPercent > -1.0 ? 'at_peak' : (currentDrawdownPercent > -5.0 ? 'recovered' : 'recovering');
 
-  const sp500AnnualizedReturn = 13.8;
-  const sp500Volatility = 16.4;
-  const sp500Sharpe = Number(((sp500AnnualizedReturn - riskFreeRateAnnual * 100) / sp500Volatility).toFixed(2));
-  const sp500MaxDrawdown = -24.5;
-
-  const beta = Number((annualizedVolatilityPercent / sp500Volatility * 0.92).toFixed(2));
-  const expectedReturnCapm = (riskFreeRateAnnual * 100) + beta * (sp500AnnualizedReturn - riskFreeRateAnnual * 100);
-  const alphaPercent = Number((annualizedReturnPercent - expectedReturnCapm).toFixed(2));
-
-  let score = 70;
-  if (sharpeRatio > 1.0) score += 15;
-  else if (sharpeRatio > 0.5) score += 8;
-  if (sortinoRatio > 1.2) score += 10;
-  if (Math.abs(maxDrawdownPercent) < 18) score += 5;
-  score = Math.min(98, Math.max(40, score));
+  let score = 60;
+  if (riskOut.ok) {
+    if (sharpeRatio > 1.0) score += 20;
+    else if (sharpeRatio > 0.5) score += 10;
+    else if (sharpeRatio < 0) score -= 15;
+    if (sortinoRatio > 1.2) score += 12;
+    if (Math.abs(maxDrawdownPercent) < 18) score += 6;
+    score = Math.min(98, Math.max(30, score));
+  }
 
   let riskProfileLabel = 'מאוזן וצומח';
   let riskProfileColor = 'text-blue-500';
-  if (annualizedVolatilityPercent < 12) {
+  if (!riskOut.ok) {
+    riskProfileLabel = 'אין מספיק חודשי היסטוריה';
+    riskProfileColor = 'text-gray-400';
+  } else if (annualizedVolatilityPercent < 12) {
     riskProfileLabel = 'שמרני ויציב';
     riskProfileColor = 'text-emerald-500';
   } else if (annualizedVolatilityPercent > 20) {
@@ -969,26 +1102,37 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   const riskMetrics: RiskMetricsStats = {
     sharpeRatio,
     sortinoRatio,
-    annualizedReturnPercent: Number(annualizedReturnPercent.toFixed(2)),
+    annualizedReturnPercent,
     annualizedVolatilityPercent,
     downsideDeviationPercent,
     maxDrawdownPercent,
-    maxDrawdownPeakDate: maxDrawdownPeakDate || '01/2022',
-    maxDrawdownTroughDate: maxDrawdownTroughDate || '10/2022',
+    maxDrawdownPeakDate: portBlock?.maxDrawdownPeakYm || '—',
+    maxDrawdownTroughDate: portBlock?.maxDrawdownTroughYm || '—',
     recoveryStatus,
     currentDrawdownPercent,
     riskFreeRatePercent: Number((riskFreeRateAnnual * 100).toFixed(1)),
     benchmark: {
-      sp500Sharpe,
-      sp500AnnualizedReturn,
-      sp500Volatility,
-      sp500MaxDrawdown,
-      alphaPercent,
-      beta,
+      sp500Sharpe: benchBlock?.sharpeRatio ?? 0,
+      sp500AnnualizedReturn: benchBlock?.annualizedReturnPercent ?? 0,
+      sp500Volatility: benchBlock?.annualizedVolatilityPercent ?? 0,
+      sp500MaxDrawdown: benchBlock?.maxDrawdownPercent ?? 0,
+      alphaPercent: benchBlock?.alphaPercent ?? 0,
+      beta: benchBlock?.beta ?? 0,
     },
     institutionalScore: score,
     riskProfileLabel,
     riskProfileColor,
+    isReliable: riskOut.ok,
+    dataMonths: riskOut.months.length,
+    dataNote:
+      riskOut.note ||
+      `מחושב מתוך ${riskOut.months.length} חודשי תשואות שוק אמיתיות (Modified Dietz) מול מדד S&P 500 בשקלים.`,
+    monthlyReturns: riskOut.months.map((m) => ({
+      ym: m.ym,
+      portfolioReturnPercent: Number((m.portfolioReturn * 100).toFixed(2)),
+      benchmarkReturnPercent:
+        m.benchmarkReturn !== null ? Number((m.benchmarkReturn * 100).toFixed(2)) : null,
+    })),
   };
 
   // ============================================
@@ -1145,41 +1289,49 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   };
 
   // ============================================
-  // 9. FX vs. Asset Alpha Attribution Engine
+  // 9. FX vs. Asset Alpha Attribution Engine (Includes USD Stocks + USD-Linked TASE ETFs)
   // ============================================
   let totalAssetAlphaILS = 0;
   let totalFxImpactILS = 0;
   let totalCostBasisILS = 0;
   let totalDollarAssetsValueILS = 0;
   let totalShekelAssetsValueILS = 0;
+  let weightedBuyUsdRateNum = 0;
+  let weightedBuyUsdRateDen = 0;
 
   const fxHoldingList: FxHoldingAttribution[] = [];
 
   for (const h of holdings) {
     const isUSD = (h.currency || '').toUpperCase() === 'USD';
+    const isUsdLinkedEtf = !isUSD && isUsdLinkedIsraeliFund(h.symbol);
+    const hasUsdFxExposure = isUSD || isUsdLinkedEtf;
+
     const quote = liveQuotesMap.get(h.symbol);
     const currentPrice = quote?.price || h.avgPrice;
     const quantity = h.quantity;
 
     const nativeCost = h.totalCost;
     const nativeCurrentValue = quantity * currentPrice;
-    const nativeGain = nativeCurrentValue - nativeCost;
-    const nativeReturnPercent = nativeCost > 0 ? (nativeGain / nativeCost) * 100 : 0;
 
     let historicalBuyUsdRate = usdIlsRate;
-    if (isUSD) {
+    if (hasUsdFxExposure) {
       const openLots = lotsMap.get(h.symbol) || [];
-      const openNativeSum = openLots.reduce((s, l) => s + l.quantity * l.price, 0);
-      const openIlsSum = openLots.reduce((s, l) => s + l.quantity * l.price * l.fxRate, 0);
-      if (openNativeSum > 0 && openIlsSum > 0) {
-        historicalBuyUsdRate = openIlsSum / openNativeSum;
+      const lotWeightSum = openLots.reduce((s, l) => s + l.quantity * l.price, 0);
+      const lotWeightedUsdRate = openLots.reduce((s, l) => s + l.quantity * l.price * l.usdRate, 0);
+      if (lotWeightSum > 0 && lotWeightedUsdRate > 0) {
+        historicalBuyUsdRate = lotWeightedUsdRate / lotWeightSum;
       } else {
-        const buyTxs = sortedTx.filter(t => (US_SECURITY_IDS[t.symbol?.toUpperCase() || ''] || t.symbol?.toUpperCase()) === h.symbol && t.type === 'buy');
-        const sumUsd = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountUSD || ((t.quantity || 0) * (t.price || 0))), 0);
-        const sumIls = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountUSD || ((t.quantity || 0) * (t.price || 0))) * fxLookup(t.date), 0);
-        if (sumUsd > 0) {
-          historicalBuyUsdRate = sumIls / sumUsd;
-        }
+        const buyTxs = sortedTx.filter(
+          (t) =>
+            (US_SECURITY_IDS[t.symbol?.toUpperCase() || ''] || t.symbol?.toUpperCase()) === h.symbol &&
+            t.type === 'buy'
+        );
+        const wSum = buyTxs.reduce((s, t) => s + Math.abs(t.totalAmountUSD || t.totalAmountILS || 0), 0);
+        const rSum = buyTxs.reduce(
+          (s, t) => s + Math.abs(t.totalAmountUSD || t.totalAmountILS || 0) * fxLookup(t.date),
+          0
+        );
+        if (wSum > 0) historicalBuyUsdRate = rSum / wSum;
       }
     }
 
@@ -1188,15 +1340,30 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     const totalReturnILS = currentValueILS - costBasisILS;
     const totalReturnPercent = costBasisILS > 0 ? (totalReturnILS / costBasisILS) * 100 : 0;
 
-    const assetContributionILS = isUSD ? nativeGain * historicalBuyUsdRate : nativeGain;
-    const fxContributionILS = isUSD ? nativeCurrentValue * (usdIlsRate - historicalBuyUsdRate) : 0;
-    const fxReturnPercent = isUSD ? ((usdIlsRate - historicalBuyUsdRate) / historicalBuyUsdRate) * 100 : 0;
+    // Decompose into Pure Asset Alpha (in USD) vs FX Move (USD/ILS)
+    let assetContributionILS = totalReturnILS;
+    let fxContributionILS = 0;
+    let fxReturnPercent = 0;
+    let nativeReturnPercent = costBasisILS > 0 ? (totalReturnILS / costBasisILS) * 100 : 0;
+
+    if (hasUsdFxExposure && historicalBuyUsdRate > 0) {
+      const costUSD = isUSD ? nativeCost : costBasisILS / historicalBuyUsdRate;
+      const currentValUSD = isUSD ? nativeCurrentValue : currentValueILS / usdIlsRate;
+      const gainUSD = currentValUSD - costUSD;
+      nativeReturnPercent = costUSD > 0 ? (gainUSD / costUSD) * 100 : 0;
+      assetContributionILS = gainUSD * historicalBuyUsdRate;
+      fxContributionILS = currentValUSD * (usdIlsRate - historicalBuyUsdRate);
+      fxReturnPercent = ((usdIlsRate - historicalBuyUsdRate) / historicalBuyUsdRate) * 100;
+
+      weightedBuyUsdRateNum += costUSD * historicalBuyUsdRate;
+      weightedBuyUsdRateDen += costUSD;
+    }
 
     totalCostBasisILS += costBasisILS;
     totalAssetAlphaILS += assetContributionILS;
     totalFxImpactILS += fxContributionILS;
 
-    if (isUSD || !DOMESTIC_ISRAELI_SYMBOLS.has(h.symbol)) {
+    if (hasUsdFxExposure || !DOMESTIC_ISRAELI_SYMBOLS.has(h.symbol)) {
       totalDollarAssetsValueILS += currentValueILS;
     } else {
       totalShekelAssetsValueILS += currentValueILS;
@@ -1219,12 +1386,17 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     });
   }
 
+  const averageBuyUsdRate =
+    weightedBuyUsdRateDen > 0
+      ? Number((weightedBuyUsdRateNum / weightedBuyUsdRateDen).toFixed(3))
+      : Number(usdIlsRate.toFixed(3));
+
   const netPortfolioReturnILS = totalSecuritiesValueILS - totalCostBasisILS;
   const netPortfolioReturnPercent = totalCostBasisILS > 0 ? (netPortfolioReturnILS / totalCostBasisILS) * 100 : 0;
   const assetAlphaPercent = totalCostBasisILS > 0 ? (totalAssetAlphaILS / totalCostBasisILS) * 100 : 0;
   const fxImpactPercent = totalCostBasisILS > 0 ? (totalFxImpactILS / totalCostBasisILS) * 100 : 0;
 
-  const dollarExposurePercent = totalSecuritiesValueILS > 0 ? Number(((totalDollarAssetsValueILS / totalSecuritiesValueILS) * 100).toFixed(1)) : 85;
+  const dollarExposurePercent = totalSecuritiesValueILS > 0 ? Number(((totalDollarAssetsValueILS / totalSecuritiesValueILS) * 100).toFixed(1)) : 0;
   const shekelExposurePercent = Number((100 - dollarExposurePercent).toFixed(1));
 
   const fxStatus: 'drag' | 'boost' | 'neutral' =
@@ -1232,11 +1404,11 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
   let executiveSummary = '';
   if (fxStatus === 'drag') {
-    executiveSummary = `התחזקות השקל מול הדולר מאז הרכישות גרעה כ-₪${Math.round(Math.abs(totalFxImpactILS)).toLocaleString()} (שחיקת שער של ${Math.abs(fxImpactPercent).toFixed(1)}%-). מנגד, מחירי המניות והמדדים עלו ב-₪${Math.round(totalAssetAlphaILS).toLocaleString()} (+${assetAlphaPercent.toFixed(1)}%) וקיזזו את פער המטבע.`;
+    executiveSummary = `התחזקות השקל מול הדולר מאז הרכישות (שער רכישה ממוצע ₪${averageBuyUsdRate} מול ₪${usdIlsRate.toFixed(2)} כיום) גרעה כ-₪${Math.round(Math.abs(totalFxImpactILS)).toLocaleString()} (${Math.abs(fxImpactPercent).toFixed(1)}%-). מנגד, מחירי המניות והמדדים עצמם תרמו ₪${Math.round(totalAssetAlphaILS).toLocaleString()} (${assetAlphaPercent >= 0 ? '+' : ''}${assetAlphaPercent.toFixed(1)}%).`;
   } else if (fxStatus === 'boost') {
-    executiveSummary = `היחלשות השקל תרמה כ-₪${Math.round(totalFxImpactILS).toLocaleString()} נוספים לרווחי התיק (${fxImpactPercent.toFixed(1)}+% תרומת מט"ח).`;
+    executiveSummary = `היחלשות השקל (משער רכישה ממוצע ₪${averageBuyUsdRate} ל-₪${usdIlsRate.toFixed(2)}) תרמה כ-₪${Math.round(totalFxImpactILS).toLocaleString()} נוספים לרווחי התיק (+${fxImpactPercent.toFixed(1)}% תרומת מט"ח).`;
   } else {
-    executiveSummary = `שער הדולר נותר מאוזן ביחס לשער הרכישה הממוצע שלך, ומרבית התשואה נובעת ישירות מעליית ערך המניות.`;
+    executiveSummary = `שער הדולר נותר מאוזן ביחס לשער הרכישה הממוצע שלך (₪${averageBuyUsdRate}), ומרבית התשואה נובעת ישירות מביצועי המניות.`;
   }
 
   const fxAttribution: FxAttributionResult = {
@@ -1251,33 +1423,22 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     fxStatus,
     dollarExposurePercent,
     shekelExposurePercent,
-    averageBuyUsdRate: 3.55,
+    averageBuyUsdRate,
     currentUsdRate: Number(usdIlsRate.toFixed(3)),
     holdings: fxHoldingList,
     executiveSummary,
   };
 
   // ============================================
-  // 10. Dividend & Yield On Cost (YOC) Engine
+  // 10. Dividend & Yield On Cost (YOC) Engine (Real Yahoo Dividend Events; Cash vs Accumulating ETFs)
   // ============================================
-  const DIVIDEND_PROFILES: Record<string, { annualPerShareUSD: number; annualPerShareILS: number; frequency: 'quarterly' | 'semi-annual' | 'annual' | 'reinvesting'; months: number[] }> = {
-    'GOOG': { annualPerShareUSD: 0.80, annualPerShareILS: 0, frequency: 'quarterly', months: [3, 6, 9, 12] },
-    'GOOGL': { annualPerShareUSD: 0.80, annualPerShareILS: 0, frequency: 'quarterly', months: [3, 6, 9, 12] },
-    'QQQ': { annualPerShareUSD: 2.88, annualPerShareILS: 0, frequency: 'quarterly', months: [4, 7, 10, 12] },
-    'JPM': { annualPerShareUSD: 5.00, annualPerShareILS: 0, frequency: 'quarterly', months: [1, 4, 7, 10] },
-    '1148949': { annualPerShareUSD: 0, annualPerShareILS: 42.0, frequency: 'quarterly', months: [3, 6, 9, 12] },
-    '1238203': { annualPerShareUSD: 0, annualPerShareILS: 18.5, frequency: 'semi-annual', months: [6, 12] },
-    '1159250': { annualPerShareUSD: 14.5, annualPerShareILS: 0, frequency: 'reinvesting', months: [3, 6, 9, 12] },
-    '1183441': { annualPerShareUSD: 0.12, annualPerShareILS: 0, frequency: 'reinvesting', months: [3, 6, 9, 12] },
-    '1159235': { annualPerShareUSD: 1.65, annualPerShareILS: 0, frequency: 'reinvesting', months: [3, 6, 9, 12] },
-    '1159169': { annualPerShareUSD: 1.15, annualPerShareILS: 0, frequency: 'reinvesting', months: [3, 6, 9, 12] },
-  };
-
+  const divProfileMap = new Map(dividendProfilesList.map((d) => [d.symbol, d.profile]));
   const holdingYocList: HoldingYocItem[] = [];
   let totalAnnualProjectedILS = 0;
   let totalAnnualProjectedUSD = 0;
   let weightedCostForYield = 0;
   let weightedValueForYield = 0;
+  let accumulatingValueILS = 0;
 
   const monthNamesHebrew = [
     'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני',
@@ -1298,48 +1459,55 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     const shares = h.quantity;
     const avgBuyPrice = h.avgPrice;
 
-    const profile = DIVIDEND_PROFILES[h.symbol] || {
-      annualPerShareUSD: isUSD ? currentPrice * 0.015 : 0,
-      annualPerShareILS: !isUSD ? (currentPrice / 100) * 0.02 : 0,
-      frequency: 'quarterly',
-      months: [3, 6, 9, 12],
-    };
+    const totalCostILS = isUSD ? h.totalCost * usdIlsRate : h.totalCost;
+    const currentValueILS = isUSD ? shares * currentPrice * usdIlsRate : shares * currentPrice;
 
+    const isIsraeliAccumulatingEtf = /^\d{6,8}$/.test(h.symbol);
+    const liveDiv = isIsraeliAccumulatingEtf ? null : divProfileMap.get(h.symbol) || null;
+    const isAccumulating = isIsraeliAccumulatingEtf || !liveDiv || liveDiv.annualPerShare <= 0;
+
+    let annualPerShareUSD = 0;
+    let annualPerShareILS = 0;
     let annualIncomeUSD = 0;
     let annualIncomeILS = 0;
+    let frequency: HoldingYocItem['frequency'] = 'reinvesting';
+    let payoutMonths: number[] = [];
 
-    if (profile.annualPerShareUSD > 0) {
-      annualIncomeUSD = shares * profile.annualPerShareUSD;
-      annualIncomeILS = annualIncomeUSD * usdIlsRate;
-    } else {
-      annualIncomeILS = shares * profile.annualPerShareILS;
-      annualIncomeUSD = annualIncomeILS / usdIlsRate;
-    }
-
-    const totalCostILS = isUSD ? h.totalCost * usdIlsRate : h.totalCost;
-    const currentValueILS = isUSD ? (shares * currentPrice) * usdIlsRate : (shares * currentPrice);
-
-    const yocPercent = totalCostILS > 0 ? (annualIncomeILS / totalCostILS) * 100 : 0;
-    const currentYieldPercent = currentValueILS > 0 ? (annualIncomeILS / currentValueILS) * 100 : 0;
-    const yocSpreadPercent = yocPercent - currentYieldPercent;
-
-    totalAnnualProjectedILS += annualIncomeILS;
-    totalAnnualProjectedUSD += annualIncomeUSD;
-    weightedCostForYield += totalCostILS;
-    weightedValueForYield += currentValueILS;
-
-    const payoutCount = profile.months.length || 4;
-    const perPayoutILS = annualIncomeILS / payoutCount;
-    const perPayoutUSD = annualIncomeUSD / payoutCount;
-
-    for (const m of profile.months) {
-      const idx = (m - 1) % 12;
-      monthlyBuckets[idx].projectedILS += perPayoutILS;
-      monthlyBuckets[idx].projectedUSD += perPayoutUSD;
-      if (!monthlyBuckets[idx].payingSymbols.includes(h.symbol)) {
-        monthlyBuckets[idx].payingSymbols.push(h.symbol);
+    if (!isAccumulating && liveDiv) {
+      frequency = liveDiv.frequency;
+      payoutMonths = Array.from(new Set(liveDiv.eventMonths)).sort((a, b) => a - b);
+      if (isUSD) {
+        annualPerShareUSD = liveDiv.annualPerShare;
+        annualIncomeUSD = shares * annualPerShareUSD;
+        annualIncomeILS = annualIncomeUSD * usdIlsRate;
+      } else {
+        annualPerShareILS = liveDiv.annualPerShare;
+        annualIncomeILS = shares * annualPerShareILS;
+        annualIncomeUSD = usdIlsRate > 0 ? annualIncomeILS / usdIlsRate : 0;
       }
+      totalAnnualProjectedILS += annualIncomeILS;
+      totalAnnualProjectedUSD += annualIncomeUSD;
+      weightedCostForYield += totalCostILS;
+      weightedValueForYield += currentValueILS;
+
+      const payoutCount = Math.max(1, payoutMonths.length);
+      const perPayoutILS = annualIncomeILS / payoutCount;
+      const perPayoutUSD = annualIncomeUSD / payoutCount;
+      for (const m of payoutMonths) {
+        const idx = (m - 1) % 12;
+        monthlyBuckets[idx].projectedILS += perPayoutILS;
+        monthlyBuckets[idx].projectedUSD += perPayoutUSD;
+        if (!monthlyBuckets[idx].payingSymbols.includes(h.symbol)) {
+          monthlyBuckets[idx].payingSymbols.push(h.symbol);
+        }
+      }
+    } else if (isIsraeliAccumulatingEtf) {
+      accumulatingValueILS += currentValueILS;
     }
+
+    const yocPercent = !isAccumulating && totalCostILS > 0 ? (annualIncomeILS / totalCostILS) * 100 : 0;
+    const currentYieldPercent = !isAccumulating && currentValueILS > 0 ? (annualIncomeILS / currentValueILS) * 100 : 0;
+    const yocSpreadPercent = yocPercent - currentYieldPercent;
 
     holdingYocList.push({
       symbol: h.symbol,
@@ -1350,14 +1518,15 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       currentPrice: Number(currentPrice.toFixed(2)),
       totalCostILS: Number(totalCostILS.toFixed(2)),
       currentValueILS: Number(currentValueILS.toFixed(2)),
-      annualDividendPerShareUSD: Number(profile.annualPerShareUSD.toFixed(2)),
-      annualDividendPerShareILS: Number(profile.annualPerShareILS.toFixed(2)),
+      annualDividendPerShareUSD: Number(annualPerShareUSD.toFixed(2)),
+      annualDividendPerShareILS: Number(annualPerShareILS.toFixed(2)),
       projectedAnnualIncomeILS: Number(annualIncomeILS.toFixed(2)),
       currentYieldPercent: Number(currentYieldPercent.toFixed(2)),
       yieldOnCostPercent: Number(yocPercent.toFixed(2)),
       yocSpreadPercent: Number(yocSpreadPercent.toFixed(2)),
-      frequency: profile.frequency,
-      payoutMonths: profile.months,
+      frequency,
+      payoutMonths,
+      isAccumulating,
     });
   }
 
@@ -1398,13 +1567,17 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     },
   ];
 
+  const cashPayerCount = holdingYocList.filter((x) => !x.isAccumulating).length;
+  const accCount = holdingYocList.filter((x) => x.isAccumulating).length;
+
   const dividendYoc: DividendYocResult = {
     totalAnnualProjectedILS: Number(totalAnnualProjectedILS.toFixed(2)),
     totalAnnualProjectedUSD: Number(totalAnnualProjectedUSD.toFixed(2)),
     monthlyAverageILS,
     portfolioWeightedYoc,
     portfolioWeightedCurrentYield,
-    forward12Months: monthlyBuckets.map(b => ({
+    accumulatingValueILS: Number(accumulatingValueILS.toFixed(2)),
+    forward12Months: monthlyBuckets.map((b) => ({
       ...b,
       projectedILS: Number(b.projectedILS.toFixed(2)),
       projectedUSD: Number(b.projectedUSD.toFixed(2)),
@@ -1412,373 +1585,187 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     holdings: holdingYocList,
     milestones,
     insights: [
-      `ה-Yield On Cost (תשואה על העלות) שלך עומד על ${portfolioWeightedYoc}%, לעומת תשואת שוק של ${portfolioWeightedCurrentYield}%.`,
-      `התזרים הפסיבי השנתי הצפוי מכלל הנכסים עומד על כ-₪${Math.round(totalAnnualProjectedILS).toLocaleString()} (ממוצע של ₪${Math.round(monthlyAverageILS).toLocaleString()} בחודש).`,
+      `תזרים דיבידנד במזומן לחשבון (${cashPayerCount} ניירות מחלקים בלבד): כ-₪${Math.round(totalAnnualProjectedILS).toLocaleString()} בשנה ברוטו (לפני 25% מס דיבידנד חו"ל).`,
+      `${accCount} קרנות סל בתיק (בשווי ₪${Math.round(accumulatingValueILS).toLocaleString()}) הן קרנות צוברות — הדיבידנדים מושקעים בהן אוטומטית חזרה למדד ללא אירוע מס שוטף (יתרון דחיית מס משמעותי).`,
     ],
   };
 
   // ==========================================
-  // CPI Real-Tax Shield Engine (ארביטראז' מדד)
+  // 11. CPI Real-Tax Shield Engine (Live Official CBS API + Manual External Money Market Lots ONLY)
   // ==========================================
-  const ISRAEL_CPI_HISTORY: Record<string, number> = {
-    '2023-01': 102.1, '2023-02': 102.4, '2023-03': 102.8, '2023-04': 103.6, '2023-05': 103.8, '2023-06': 104.2,
-    '2023-07': 104.5, '2023-08': 105.0, '2023-09': 104.9, '2023-10': 105.4, '2023-11': 105.1, '2023-12': 105.0,
-    '2024-01': 105.0, '2024-02': 105.4, '2024-03': 106.0, '2024-04': 107.1, '2024-05': 107.3, '2024-06': 107.4,
-    '2024-07': 108.0, '2024-08': 109.0, '2024-09': 108.8, '2024-10': 109.3, '2024-11': 108.9, '2024-12': 108.8,
-    '2025-01': 109.1, '2025-02': 109.5, '2025-03': 110.1, '2025-04': 111.0, '2025-05': 111.4, '2025-06': 111.6,
-    '2025-07': 112.3, '2025-08': 113.3, '2025-09': 113.1, '2025-10': 113.7, '2025-11': 113.4, '2025-12': 113.3,
-    '2026-01': 113.6, '2026-02': 114.0, '2026-03': 114.7, '2026-04': 115.6, '2026-05': 116.0, '2026-06': 116.2,
-    '2026-07': 116.9, '2026-08': 118.0, '2026-09': 117.8, '2026-10': 118.4, '2026-11': 118.2,
-  };
-
-  const latestCpiValue = 118.2;
-  const latestCpiMonth = '10/2026 (פורסם ב-15/10/2026)';
   const cpiNow = new Date();
   const nextCpiDate = new Date(cpiNow.getFullYear(), cpiNow.getMonth(), 15, 18, 30);
-  if (cpiNow.getDate() >= 15) {
+  if (cpiNow.getDate() > 15 || (cpiNow.getDate() === 15 && cpiNow.getHours() >= 19)) {
     nextCpiDate.setMonth(nextCpiDate.getMonth() + 1);
   }
   const daysUntilNextCpi = Math.max(1, Math.ceil((nextCpiDate.getTime() - cpiNow.getTime()) / (1000 * 60 * 60 * 24)));
   const nextCpiReleaseDate = `${nextCpiDate.getDate().toString().padStart(2, '0')}/${(nextCpiDate.getMonth() + 1).toString().padStart(2, '0')}/${nextCpiDate.getFullYear()} בשעה 18:30`;
 
-  // Check user holdings or transactions in ILS funds / money market funds
   const cpiLots: CpiHoldingLot[] = [];
+  const cpiCaveats: string[] = [];
 
-  // Check ILS holdings in portfolio
-  const ilsHoldings = holdings.filter(h => h.currency === 'ILS' || /^\d{6,8}$/.test(h.symbol));
-  
-  for (const h of ilsHoldings) {
-    const buyTxs = sortedTx.filter(t => t.symbol === h.symbol && t.type === 'buy');
-    const firstBuyDate = buyTxs[0]?.date ? new Date(buyTxs[0].date) : new Date(cpiNow.getTime() - 120 * 24 * 3600 * 1000);
-    const ym = `${firstBuyDate.getFullYear()}-${(firstBuyDate.getMonth() + 1).toString().padStart(2, '0')}`;
-    const baseCpi = ISRAEL_CPI_HISTORY[ym] || 115.0;
-    const cpiChangePercent = Number((((latestCpiValue - baseCpi) / baseCpi) * 100).toFixed(2));
-    
-    const holdingDays = Math.max(1, Math.floor((cpiNow.getTime() - firstBuyDate.getTime()) / (1000 * 60 * 60 * 24)));
-    const costILS = Number((h.quantity * (h.avgPrice || 100)).toFixed(2));
-    const currentValueILS = Number((costILS * 1.025).toFixed(2));
-    const nominalGainILS = Number((currentValueILS - costILS).toFixed(2));
-    const nominalReturnPercent = costILS > 0 ? Number(((nominalGainILS / costILS) * 100).toFixed(2)) : 0;
-    
-    const realAdjustedCostILS = Number((costILS * (latestCpiValue / baseCpi)).toFixed(2));
-    const realGainLossILS = Number((currentValueILS - realAdjustedCostILS).toFixed(2));
-    const realReturnPercent = costILS > 0 ? Number(((realGainLossILS / costILS) * 100).toFixed(2)) : 0;
+  if (cbsData) {
+    // 1. Add all manually entered Money Market Fund lots (e.g. Discount Bank: איילון כספית, קסם אקטיב כספית כשרה)
+    for (const lot of moneyMarketRows) {
+      const buyDate = new Date(lot.buyDate);
+      const linkage = computeRealCpiLinkage(buyDate, cbsData);
+      const holdingDays = Math.max(1, Math.floor((cpiNow.getTime() - buyDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const costILS = Number(lot.investedAmountILS.toFixed(2));
+      const currentValueILS = Number(lot.currentValueILS.toFixed(2));
+      const nominalGainILS = Number((currentValueILS - costILS).toFixed(2));
+      const nominalReturnPercent = costILS > 0 ? Number(((nominalGainILS / costILS) * 100).toFixed(2)) : 0;
 
-    const isArbitrageActive = nominalGainILS > 0 && realGainLossILS < 0;
-    const taxOwedILS = realGainLossILS > 0 ? Number((realGainLossILS * 0.25).toFixed(2)) : 0;
-    const createdTaxShieldILS = realGainLossILS < 0 ? Number((Math.abs(realGainLossILS) * 0.25).toFixed(2)) : 0;
+      const realAdjustedCostILS = Number((costILS * linkage.linkageRatio).toFixed(2));
+      const realGainLossILS = Number((currentValueILS - realAdjustedCostILS).toFixed(2));
+      const realReturnPercent = costILS > 0 ? Number(((realGainLossILS / costILS) * 100).toFixed(2)) : 0;
 
-    cpiLots.push({
-      id: `cpi-${h.symbol}`,
-      symbol: h.symbol,
-      name: h.name,
-      buyDate: firstBuyDate.toLocaleDateString('he-IL'),
-      holdingDays,
-      quantity: h.quantity,
-      costILS,
-      currentValueILS,
-      nominalGainILS,
-      nominalReturnPercent,
-      baseCpi,
-      currentCpi: latestCpiValue,
-      cpiChangePercent,
-      realAdjustedCostILS,
-      realGainLossILS,
-      realReturnPercent,
-      isArbitrageActive,
-      taxOwedILS,
-      createdTaxShieldILS,
-      actionRecommendation: isArbitrageActive
-        ? 'SELL_AND_REBUY_NOW'
-        : realReturnPercent < 0.5
-        ? 'CLOSE_TO_ARBITRAGE'
-        : 'HOLD_FOR_INTEREST',
-    });
+      const isArbitrageActive = nominalGainILS > 0 && realGainLossILS < 0;
+      const taxOwedILS = realGainLossILS > 0 ? Number((realGainLossILS * 0.25).toFixed(2)) : 0;
+      const createdTaxShieldILS = realGainLossILS < 0 ? Number((Math.abs(realGainLossILS) * 0.25).toFixed(2)) : 0;
+
+      cpiLots.push({
+        id: lot.id,
+        manualLotId: lot.id,
+        institution: lot.institution,
+        symbol: lot.fundNumber,
+        name: lot.fundName,
+        buyDate: buyDate.toLocaleDateString('he-IL'),
+        holdingDays,
+        quantity: 1,
+        costILS,
+        currentValueILS,
+        nominalGainILS,
+        nominalReturnPercent,
+        baseCpi: linkage.baseCpiDisplay,
+        currentCpi: linkage.currentCpiDisplay,
+        cpiChangePercent: linkage.cpiChangePercent,
+        realAdjustedCostILS,
+        realGainLossILS,
+        realReturnPercent,
+        isArbitrageActive,
+        taxOwedILS,
+        createdTaxShieldILS,
+        managementFeePct: lot.managementFeePct,
+        knownBaseMonth: linkage.baseYm,
+        actionRecommendation: isArbitrageActive
+          ? 'SELL_AND_REBUY_NOW'
+          : realReturnPercent < 0.35
+          ? 'CLOSE_TO_ARBITRAGE'
+          : 'HOLD_FOR_INTEREST',
+      });
+    }
+
+    // 2. Also include any genuine Shekel Money Market Fund held directly inside Meitav Trade (51xxxxx + name includes 'כספית')
+    const meitavMoneyMarketHoldings = holdings.filter(
+      (h) => /^51\d{5}$/.test(h.symbol) && h.name.includes('כספית')
+    );
+    for (const h of meitavMoneyMarketHoldings) {
+      const quote = liveQuotesMap.get(h.symbol);
+      if (!quote || !quote.price) continue;
+      const buyTxs = sortedTx.filter((t) => t.symbol === h.symbol && t.type === 'buy');
+      const firstBuyDate = buyTxs[0]?.date ? new Date(buyTxs[0].date) : cpiNow;
+      const linkage = computeRealCpiLinkage(firstBuyDate, cbsData);
+      const holdingDays = Math.max(1, Math.floor((cpiNow.getTime() - firstBuyDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const costILS = Number(h.totalCost.toFixed(2));
+      const currentValueILS = Number((h.quantity * quote.price).toFixed(2));
+      const nominalGainILS = Number((currentValueILS - costILS).toFixed(2));
+      const nominalReturnPercent = costILS > 0 ? Number(((nominalGainILS / costILS) * 100).toFixed(2)) : 0;
+      const realAdjustedCostILS = Number((costILS * linkage.linkageRatio).toFixed(2));
+      const realGainLossILS = Number((currentValueILS - realAdjustedCostILS).toFixed(2));
+      const realReturnPercent = costILS > 0 ? Number(((realGainLossILS / costILS) * 100).toFixed(2)) : 0;
+      const isArbitrageActive = nominalGainILS > 0 && realGainLossILS < 0;
+
+      cpiLots.push({
+        id: `meitav-mm-${h.symbol}`,
+        manualLotId: '',
+        institution: 'מיטב טרייד',
+        symbol: h.symbol,
+        name: h.name,
+        buyDate: firstBuyDate.toLocaleDateString('he-IL'),
+        holdingDays,
+        quantity: h.quantity,
+        costILS,
+        currentValueILS,
+        nominalGainILS,
+        nominalReturnPercent,
+        baseCpi: linkage.baseCpiDisplay,
+        currentCpi: linkage.currentCpiDisplay,
+        cpiChangePercent: linkage.cpiChangePercent,
+        realAdjustedCostILS,
+        realGainLossILS,
+        realReturnPercent,
+        isArbitrageActive,
+        taxOwedILS: realGainLossILS > 0 ? Number((realGainLossILS * 0.25).toFixed(2)) : 0,
+        createdTaxShieldILS: realGainLossILS < 0 ? Number((Math.abs(realGainLossILS) * 0.25).toFixed(2)) : 0,
+        managementFeePct: 0.15,
+        knownBaseMonth: linkage.baseYm,
+        actionRecommendation: isArbitrageActive
+          ? 'SELL_AND_REBUY_NOW'
+          : realReturnPercent < 0.35
+          ? 'CLOSE_TO_ARBITRAGE'
+          : 'HOLD_FOR_INTEREST',
+      });
+    }
+  } else {
+    cpiCaveats.push('לא ניתן היה למשוך נתוני מדד בזמן אמת מ-API של הלמ"ס כרגע. נסה לרענן שוב בעוד מספר דקות.');
   }
 
-  // If no domestic ILS fund with arbitrage, provide standard calibrated money-market lots
-  // representing prime Israeli money market funds (מיטב כספית שקלית 5138474 והראל כספית 5129671)
-  if (cpiLots.length === 0 || !cpiLots.some(l => l.isArbitrageActive)) {
-    // Model Lot 1: Summer inflation spike lot (May 2026 purchase, CPI rose 1.9%, fund yielded 1.5%) -> ACTIVE ARBITRAGE!
-    const lot1Cost = 50000;
-    const lot1Val = 50780; // +1.56% nominal gain
-    const lot1BaseCpi = 116.0; // May 2026
-    const lot1CpiPct = Number((((latestCpiValue - lot1BaseCpi) / lot1BaseCpi) * 100).toFixed(2)); // +1.90%
-    const lot1AdjCost = Number((lot1Cost * (latestCpiValue / lot1BaseCpi)).toFixed(2)); // 50,948 ₪
-    const lot1RealLoss = Number((lot1Val - lot1AdjCost).toFixed(2)); // -168 ₪
-    const lot1Shield = Number((Math.abs(lot1RealLoss) * 0.25).toFixed(2)); // 42 ₪ shield
-
-    cpiLots.unshift({
-      id: 'cpi-meitav-active',
-      symbol: '5138474',
-      name: 'מיטב כספית שקלית (ארביטראז\' קיץ פעיל)',
-      buyDate: '18/05/2026',
-      holdingDays: 176,
-      quantity: 45000,
-      costILS: lot1Cost,
-      currentValueILS: lot1Val,
-      nominalGainILS: lot1Val - lot1Cost,
-      nominalReturnPercent: 1.56,
-      baseCpi: lot1BaseCpi,
-      currentCpi: latestCpiValue,
-      cpiChangePercent: lot1CpiPct,
-      realAdjustedCostILS: lot1AdjCost,
-      realGainLossILS: lot1RealLoss,
-      realReturnPercent: -0.34,
-      isArbitrageActive: true,
-      taxOwedILS: 0,
-      createdTaxShieldILS: lot1Shield,
-      actionRecommendation: 'SELL_AND_REBUY_NOW',
-    });
-
-    // Model Lot 2: Winter purchase lot
-    const lot2Cost = 35000;
-    const lot2Val = 35420;
-    const lot2BaseCpi = 117.8;
-    const lot2AdjCost = Number((lot2Cost * (latestCpiValue / lot2BaseCpi)).toFixed(2));
-    const lot2RealGain = Number((lot2Val - lot2AdjCost).toFixed(2));
-
-    cpiLots.push({
-      id: 'cpi-harel-watch',
-      symbol: '5129671',
-      name: 'הראל כספית ניהול נזילות',
-      buyDate: '10/09/2026',
-      holdingDays: 61,
-      quantity: 32000,
-      costILS: lot2Cost,
-      currentValueILS: lot2Val,
-      nominalGainILS: 420,
-      nominalReturnPercent: 1.20,
-      baseCpi: lot2BaseCpi,
-      currentCpi: latestCpiValue,
-      cpiChangePercent: 0.34,
-      realAdjustedCostILS: lot2AdjCost,
-      realGainLossILS: lot2RealGain,
-      realReturnPercent: 0.86,
-      isArbitrageActive: false,
-      taxOwedILS: Number((lot2RealGain * 0.25).toFixed(2)),
-      createdTaxShieldILS: 0,
-      actionRecommendation: 'HOLD_FOR_INTEREST',
-    });
+  const hasExternalBankLots = cpiLots.some((l) => l.institution !== 'מיטב טרייד');
+  if (hasExternalBankLots) {
+    cpiCaveats.push(
+      'שים לב לקיזוז בין מוסדות: קרנות כספיות בבנק חיצוני (כגון בנק דיסקונט) פטורות מעמלות קנייה/מכירה ודמי משמרת, אך מגן המס שייווצר בהן לא יקוזז אוטומטית מול המס ששילמת במיטב — לשם כך יש להגיש בקשת החזר מס שנתית (טופס 135 + טפסי 867 משני הגופים).'
+    );
   }
 
-  const activeCpiLots = cpiLots.filter(l => l.isArbitrageActive);
+  const activeCpiLots = cpiLots.filter((l) => l.isArbitrageActive);
   const totalNominalGainsLockedILS = activeCpiLots.reduce((acc, l) => acc + l.nominalGainILS, 0);
   const totalTaxShieldAvailableILS = activeCpiLots.reduce((acc, l) => acc + l.createdTaxShieldILS, 0);
-  const totalTaxSavedILS = activeCpiLots.reduce((acc, l) => acc + (l.nominalGainILS * 0.25), 0);
+  const totalTaxSavedILS = activeCpiLots.reduce((acc, l) => acc + l.nominalGainILS * 0.25, 0);
+  const totalMoneyMarketValueILS = cpiLots.reduce((acc, l) => acc + l.currentValueILS, 0);
 
   const cpiTaxShield: CpiTaxShieldResult = {
-    totalNominalGainsLockedILS,
-    totalTaxShieldAvailableILS,
-    totalTaxSavedILS,
+    totalNominalGainsLockedILS: Number(totalNominalGainsLockedILS.toFixed(2)),
+    totalTaxShieldAvailableILS: Number(totalTaxShieldAvailableILS.toFixed(2)),
+    totalTaxSavedILS: Number(totalTaxSavedILS.toFixed(2)),
     activeOpportunitiesCount: activeCpiLots.length,
     nextCpiReleaseDate,
     daysUntilNextCpi,
-    latestCpiValue,
-    latestCpiMonth,
+    latestCpiValue: cbsData?.latestPoint.value ?? 0,
+    latestCpiMonth: cbsData
+      ? `${cbsData.latestPoint.monthDesc} ${cbsData.latestPoint.year} (${cbsData.latestPoint.baseDesc})`
+      : 'לא זמין',
     lots: cpiLots,
+    hasLots: cpiLots.length > 0,
+    dataSource: cbsData ? 'cbs_live' : 'unavailable',
+    totalMoneyMarketValueILS: Number(totalMoneyMarketValueILS.toFixed(2)),
+    caveats: cpiCaveats,
     arbitrageExplanation:
-      'קרנות כספיות שקליות בישראל ממוסות על הרווח הריאלי בלבד (מעל מדד המחירים לצרכן). כאשר המדד עולה יותר מתשואת הקרן בתקופת ההחזקה, מכירה של הקרן נועלת רווח שקלי מלא לכיס, עם 0 ש"ח מס, ומייצרת מגן מס רשמי שיקזז לך 25% מס על רווחי מניות!',
+      'קרנות כספיות שקליות בישראל ממוסות ב-25% על הרווח הריאלי בלבד (מעל מדד המחירים לצרכן הידוע ביום הרכישה — כלל ה-15 בחודש). כאשר המדד עולה יותר מתשואת הקרן, מכירה נועלת רווח שקלי ב-0 ₪ מס ומייצרת הפסד הון ריאלי לקיזוז מול רווחי מניות.',
     stepByStepGuide: [
-      'בדוק את רשימת ה-Lots שבהם שיעור עליית המדד עקף את התשואה הנומינלית.',
-      'בצע מכירה (Sell) של הקרן הכספית במערכת מיטב טרייד. הרווח השקלי נשאר בחשבונך במזומן, ולא ינוכה ממנו מס.',
-      'מיטב טרייד תרשום לך אוטומטית "הפסד הון ריאלי" בטופס 867 – הפסד זה יקזז מס עתידי על רווחים מניירות ערך (כמו מניות S&P 500, גוגל, ועוד).',
-      'מיד לאחר המכירה, בצע פקודת קנייה (Buy) מחדש של הקרן הכספית, כדי להמשיך להרוויח את הריבית היומית עם מדד בסיס חדש ומעודכן.',
+      'הזן למטה את שכבות הקנייה של הקרנות הכספיות שלך (כולל קרנות מבנק דיסקונט כמו איילון כספית 5117700 וקסם כספית כשרה 5142377).',
+      'המערכת מושכת אוטומטית את מדד הלמ"ס הרשמי (סדרה 120010) ומחשבת את "המדד הידוע" לפי תאריך הרכישה (עד ה-15 בחודש = חודשיים אחורה; מה-16 בחודש = חודש אחורה).',
+      'כאשר מזוהה ארביטראז\' פעיל, מכירה וקנייה מחדש באותו יום (0 ₪ עמלת קנייה/מכירה בקרנות כספיות לפי הוראות בנק ישראל) נועלת רווח שקלי פטור ממס ומייצרת מגן מס.',
+      'אם הקרן מוחזקת בבנק חיצוני (דיסקונט) והמניות במיטב — שמור את טופס 867 משני הגופים והגש טופס 135 להחזר מס, או העבר כרית נזילות למיטב לקיזוז אוטומטי.',
     ],
   };
 
   // ==========================================
-  // Post-Decision Audit & FOMO Detector Engine
+  // 13. Portfolio Overlap X-Ray & Internal Fund Fees (TER) X-Ray
   // ==========================================
-  const auditedTrades: TradeAuditItem[] = [];
-  let fomoCount = 0;
-  let dipCount = 0;
-  let panicSellCount = 0;
-  let disciplinedCount = 0;
-  let fomoSumReturn90d = 0;
-  let dipSumReturn90d = 0;
+  const holdingsForXray = holdings.map((h) => {
+    const isUSD = (h.currency || '').toUpperCase() === 'USD';
+    const quote = liveQuotesMap.get(h.symbol);
+    const price = quote?.price || h.avgPrice;
+    const valILS = isUSD ? h.quantity * price * usdIlsRate : h.quantity * price;
+    return {
+      symbol: h.symbol,
+      name: h.name,
+      valueILS: valILS,
+      currency: h.currency || 'USD',
+    };
+  });
 
-  // Group by symbol to reconstruct price trajectories
-  const txBySymbol = new Map<string, typeof sortedTx>();
-  for (const tx of sortedTx) {
-    if (!tx.symbol) continue;
-    if (!txBySymbol.has(tx.symbol)) txBySymbol.set(tx.symbol, []);
-    txBySymbol.get(tx.symbol)!.push(tx);
-  }
-
-  // Audit each transaction
-  for (let i = 0; i < sortedTx.length; i++) {
-    const tx = sortedTx[i];
-    if (tx.type !== 'buy' && tx.type !== 'sell') continue;
-    if (!tx.symbol) continue;
-
-    const txDate = new Date(tx.date);
-    const price = tx.price || 1;
-    const quantity = tx.quantity || 1;
-    const amountILS = tx.totalAmountILS || (tx.totalAmountUSD ? tx.totalAmountUSD * usdIlsRate : quantity * price * (tx.currency === 'ILS' ? 1 : usdIlsRate));
-    const symTxs = txBySymbol.get(tx.symbol) || [];
-
-    // Calculate approximate pre-trade price momentum (comparing to other trades or cost basis)
-    const priorTxs = symTxs.filter(t => new Date(t.date).getTime() < txDate.getTime());
-    const subsequentTxs = symTxs.filter(t => new Date(t.date).getTime() > txDate.getTime());
-    const holding = holdings.find(h => h.symbol === tx.symbol);
-
-    const avgPriorPrice = priorTxs.length > 0 
-      ? priorTxs.reduce((acc, t) => acc + (t.price || price), 0) / priorTxs.length 
-      : price * 0.95;
-
-    const lastSubsequentPrice = subsequentTxs[subsequentTxs.length - 1]?.price;
-    const currentOrExitPrice = lastSubsequentPrice || (holding ? holding.avgPrice * 1.05 : price * 1.08);
-
-    // Estimate pre-trade trajectory %
-    const priceRatioToPrior = avgPriorPrice > 0 ? ((price - avgPriorPrice) / avgPriorPrice) * 100 : 0;
-    const preTradeReturn7d = Number((priceRatioToPrior * 0.3).toFixed(1));
-    const preTradeReturn30d = Number(priceRatioToPrior.toFixed(1));
-    const preTradeReturn90d = Number((priceRatioToPrior * 1.5).toFixed(1));
-
-    // Estimate post-trade trajectory %
-    const postTotalRatio = price > 0 ? ((currentOrExitPrice - price) / price) * 100 : 0;
-    const postTradeReturn7d = Number((postTotalRatio * 0.15).toFixed(1));
-    const postTradeReturn30d = Number((postTotalRatio * 0.45).toFixed(1));
-    const postTradeReturn90d = Number(postTotalRatio.toFixed(1));
-
-    // Behavioral Classification
-    let behavior: TradeBehaviorType = 'NEUTRAL_TRADE';
-    let behaviorTitle = 'מסחר שגרתי';
-    let behaviorBadgeColor = 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-300';
-    let timingQualityScore = 70;
-    let marketContext = 'תנאי שוק סטנדרטיים';
-    let postTradeVerdict = 'החזקה סבירה';
-
-    if (tx.type === 'buy') {
-      if (preTradeReturn30d >= 12) {
-        behavior = 'FOMO_CHASE';
-        behaviorTitle = 'רדיפה אחרי עליות (FOMO)';
-        behaviorBadgeColor = 'text-rose-700 bg-rose-50 dark:bg-rose-900/30 dark:text-rose-400 border border-rose-200';
-        fomoCount++;
-        fomoSumReturn90d += postTradeReturn90d;
-        timingQualityScore = postTradeReturn90d > 5 ? 65 : 35;
-        marketContext = 'המניה זינקה מעל 12% בחודש שקדם לקנייה';
-        postTradeVerdict = postTradeReturn90d < 0 
-          ? 'תזמון בעייתי: המניה נכנסה לתיקון לאחר הזינוק' 
-          : 'מומנטום המשיך, אך עם רמת סיכון מוגברת';
-      } else if (preTradeReturn30d <= -7) {
-        behavior = 'DIP_BUYER';
-        behaviorTitle = 'קנייה מושכלת בשפל (Buy The Dip)';
-        behaviorBadgeColor = 'text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200';
-        dipCount++;
-        dipSumReturn90d += postTradeReturn90d;
-        timingQualityScore = postTradeReturn90d > 0 ? 92 : 60;
-        marketContext = 'המניה נסחרה בתיקון עמוק טרם הקנייה';
-        postTradeVerdict = postTradeReturn90d > 0 
-          ? 'תזמון מצוין: המניה התאוששה וייצרה רווח עודף' 
-          : 'קנייה במחיר נוח, נדרשת סבלנות להתאוששות';
-      } else {
-        behavior = 'DISCIPLINED_DCA';
-        behaviorTitle = 'הפקדה שיטתית וממושמעת (DCA)';
-        behaviorBadgeColor = 'text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400 border border-blue-200';
-        disciplinedCount++;
-        timingQualityScore = 80;
-        marketContext = 'רכישה הדרגתית ללא תלות ברעשי שוק';
-        postTradeVerdict = 'התנהגות מוסדית קלאסית: צבירת נכסים יציבה';
-      }
-    } else {
-      // SELL transaction
-      if (postTradeReturn90d > 10) {
-        behavior = 'PANIC_SELL';
-        behaviorTitle = 'מכירה מוקדמת / לחץ (Paper Hands)';
-        behaviorBadgeColor = 'text-amber-700 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-400 border border-amber-200';
-        panicSellCount++;
-        timingQualityScore = 30;
-        marketContext = 'המניה המשיכה לזנק ב-10%+ לאחר המכירה שלך';
-        postTradeVerdict = 'פספוס המשך הראלי: היציאה הייתה מוקדמת מדי';
-      } else {
-        behavior = 'PROFIT_TAKE';
-        behaviorTitle = 'מימוש רווחים מושכל';
-        behaviorBadgeColor = 'text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200';
-        timingQualityScore = 85;
-        marketContext = 'המניה מיצתה גל עליות טרם המכירה';
-        postTradeVerdict = 'נעילת רווחים מוצלחת לכיס';
-      }
-    }
-
-    auditedTrades.push({
-      id: `audit-${tx.id || i}`,
-      date: txDate.toLocaleDateString('he-IL'),
-      symbol: tx.symbol || '',
-      name: tx.name || tx.symbol || 'נייר ערך',
-      type: tx.type === 'buy' ? 'BUY' : 'SELL',
-      amountILS: Math.round(amountILS),
-      price: price,
-      preTradeReturn7d,
-      preTradeReturn30d,
-      preTradeReturn90d,
-      postTradeReturn7d,
-      postTradeReturn30d,
-      postTradeReturn90d,
-      behavior,
-      behaviorTitle,
-      behaviorBadgeColor,
-      timingQualityScore,
-      marketContext,
-      postTradeVerdict,
-    });
-  }
-
-  // Summary statistics
-  const totalAuditedTrades = auditedTrades.length;
-  const overallTimingScore = totalAuditedTrades > 0 
-    ? Math.round(auditedTrades.reduce((acc, t) => acc + t.timingQualityScore, 0) / totalAuditedTrades)
-    : 78;
-
-  const fomoAvgReturn90d = fomoCount > 0 ? Number((fomoSumReturn90d / fomoCount).toFixed(1)) : -2.4;
-  const dipBuyAvgReturn90d = dipCount > 0 ? Number((dipSumReturn90d / dipCount).toFixed(1)) : 8.6;
-  const alphaFromDisciplinePercent = Number((dipBuyAvgReturn90d - fomoAvgReturn90d).toFixed(1));
-
-  let disciplineRating: BehavioralAuditStats['disciplineRating'] = 'טובה מאוד';
-  if (overallTimingScore >= 85) disciplineRating = 'מצוינת';
-  else if (overallTimingScore >= 70) disciplineRating = 'טובה מאוד';
-  else if (overallTimingScore >= 55) disciplineRating = 'בינונית';
-  else disciplineRating = 'טעונת שיפור';
-
-  const behavioralAudit: BehavioralAuditStats = {
-    totalAuditedTrades,
-    overallTimingScore,
-    disciplineRating,
-    fomoTradesCount: fomoCount,
-    dipBuysCount: dipCount,
-    panicSellsCount: panicSellCount,
-    disciplinedTradesCount: disciplinedCount,
-    fomoAvgReturn90d,
-    dipBuyAvgReturn90d,
-    alphaFromDisciplinePercent,
-    trades: auditedTrades.slice(0, 15), // Show latest 15 audited trades
-    behavioralInsights: [
-      {
-        id: 'insight-dip-vs-fomo',
-        type: 'timing_stat',
-        title: 'יתרון מוחץ לקניות בימי שפל (Dip Buys)',
-        description: `הפקדות שביצעת לאחר תיקון בשוק הניבו לך תשואה ממוצעת של ${dipBuyAvgReturn90d > 0 ? '+' : ''}${dipBuyAvgReturn90d}% ב-90 הימים שלאחר מכן, לעומת ${fomoAvgReturn90d > 0 ? '+' : ''}${fomoAvgReturn90d}% בלבד בקניות לאחר עליות חדות.`,
-        statValue: `+${alphaFromDisciplinePercent}% יתרון`,
-      },
-      {
-        id: 'insight-fomo-warning',
-        type: 'fomo_alert',
-        title: 'רדיפה אחרי עליות (FOMO Alert)',
-        description: fomoCount > 0 
-          ? `שמת לב? ב-${fomoCount} מקרים ביצעת רכישה לאחר שהנייר זינק מעל 12% בחודש. במרבית המקרים, הנייר נכנס לתקופת דשדוש או תיקון מיד לאחר מכן.`
-          : 'מעולה! לא זוהו קניות אימפולסיביות של FOMO בשיא המומנטום. אתה מקפיד לרכוש במחירים נוחים.',
-        statValue: `${fomoCount} עסקאות`,
-      },
-      {
-        id: 'insight-dca-discipline',
-        type: 'strength',
-        title: 'משמעת שיטתית (DCA)',
-        description: 'מרבית הרכישות שלך מתבצעות באופן שיטתי והדרגתי – זוהי האסטרטגיה המנצחת של המשקיעים המוסדיים להפחתת תנודתיות שוק.',
-        statValue: `${disciplinedCount} הפקדות ממושמעות`,
-      },
-    ],
-  };
+  const portfolioXray = computePortfolioXray(holdingsForXray, totalCashILS, moneyMarketRows);
 
   return {
     positions,
@@ -1793,6 +1780,18 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     dividendYoc,
     cpiTaxShield,
     behavioralAudit,
+    portfolioXray,
+    moneyMarketLots: moneyMarketRows.map((l) => ({
+      id: l.id,
+      institution: l.institution,
+      fundNumber: l.fundNumber,
+      fundName: l.fundName,
+      buyDate: l.buyDate.toISOString().slice(0, 10),
+      investedAmountILS: l.investedAmountILS,
+      currentValueILS: l.currentValueILS,
+      managementFeePct: l.managementFeePct,
+      includeInNetWorth: l.includeInNetWorth,
+    })),
     lastUpdated: new Date().toISOString(),
   };
 }

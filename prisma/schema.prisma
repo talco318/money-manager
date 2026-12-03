@@ -152,6 +152,26 @@ model PortfolioSnapshot {
 }
 
 // ============================================
+// MoneyMarketLot - קרנות כספיות (כולל בנקים חיצוניים כגון דיסקונט)
+// ============================================
+model MoneyMarketLot {
+  id                String   @id @default(cuid())
+  institution       String   @default("בנק דיסקונט")
+  fundNumber        String
+  fundName          String
+  buyDate           DateTime
+  investedAmountILS Float
+  currentValueILS   Float
+  managementFeePct  Float    @default(0.15)
+  includeInNetWorth Boolean  @default(true)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([buyDate])
+}
+
+// ============================================
 // Settings - הגדרות המערכת
 // ============================================
 model Settings {

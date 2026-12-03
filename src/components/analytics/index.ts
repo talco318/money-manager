@@ -5,4 +5,5 @@ export { TradingJournal } from './TradingJournal';
 export { FrictionAnalytics } from './FrictionAnalytics';
 export { RiskExposure } from './RiskExposure';
 export { WealthSimulator } from './WealthSimulator';
+export { PortfolioXray } from './PortfolioXray';
 export { AnalyticsPage } from './AnalyticsPage';

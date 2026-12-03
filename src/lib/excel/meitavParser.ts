@@ -376,14 +376,22 @@ function shouldImportTransaction(row: Record<string, unknown>): boolean {
     return true;
   }
 
-  // Skip internal tax operations (tax shield, future tax, etc.)
-  if (rawType.includes('מגן מס') || rawType.includes('מס עתידי') || rawType.includes('מס לשלם') || 
-      rawType.includes('מס ששולם') || rawType.includes('מס תקבולים') || rawType.includes('זיכוי מס') || 
-      rawType.includes('איפוס מגן מס') ||
-      ['9993983', '9992983', '9992985', '9992975'].includes(rawSymbol) ||
-      name.includes('מגן מס') || name.includes('מס ששולם') || name.includes('מס לשלם') ||
-      name.includes('מס עתידי') || name.includes('איפוס מגן מס') || name.includes('זיכוי מס')) {
-    return false;
+  // Import actual Israeli Capital Gains Tax paid / refunded ("מס ששולם" / "זיכוי מס") as 'tax'
+  // while skipping internal zero-cash tax accounting buckets ("מגן מס", "מס עתידי", "מס לשלם", "איפוס מגן מס")
+  const rawTotalILS = row.totalAmountILS ? Number(row.totalAmountILS) : 0;
+  const isActualTaxCashFlow =
+    (name.includes('מס ששולם') || name.includes('זיכוי מס') || rawType.includes('מס ששולם') || rawType.includes('זיכוי מס')) &&
+    rawTotalILS !== 0;
+
+  if (!isActualTaxCashFlow) {
+    if (rawType.includes('מגן מס') || rawType.includes('מס עתידי') || rawType.includes('מס לשלם') || 
+        rawType.includes('מס ששולם') || rawType.includes('מס תקבולים') || rawType.includes('זיכוי מס') || 
+        rawType.includes('איפוס מגן מס') ||
+        ['9993983', '9992983', '9992985', '9992975'].includes(rawSymbol) ||
+        name.includes('מגן מס') || name.includes('מס ששולם') || name.includes('מס לשלם') ||
+        name.includes('מס עתידי') || name.includes('איפוס מגן מס') || name.includes('זיכוי מס')) {
+      return false;
+    }
   }
   
   // Skip "הפקדה" (deposit) transactions - these are internal movements
@@ -428,6 +436,31 @@ function parseRow(row: Record<string, unknown>): TransactionInput | null {
   const rawType = String(row.rawType || '').trim();
   const rawName = String(row.name || '').trim();
   const rawSymbol = String(row.symbol || '').trim();
+
+  // Handle actual Israeli Capital Gains Tax paid / refunded ("מס ששולם" < 0, "זיכוי מס" > 0)
+  const rawTaxILS = row.totalAmountILS ? Number(row.totalAmountILS) : 0;
+  if (
+    (rawName.includes('מס ששולם') || rawName.includes('זיכוי מס') || rawType.includes('מס ששולם') || rawType.includes('זיכוי מס')) &&
+    rawTaxILS !== 0
+  ) {
+    return {
+      date,
+      type: 'tax',
+      symbol: 'TAX_ILS',
+      name: rawName.includes('זיכוי מס') ? 'זיכוי מס רווחי הון' : 'מס רווחי הון ששולם',
+      quantity: Math.abs(rawTaxILS),
+      price: 1,
+      currency: 'ILS',
+      commission: 0,
+      additionalFees: 0,
+      totalAmountUSD: undefined,
+      totalAmountILS: rawTaxILS,
+      cashBalance: row.cashBalance ? Number(row.cashBalance) : undefined,
+      taxEstimate: -rawTaxILS, // positive for tax paid, negative for tax refund
+      broker: 'Meitav',
+      rawType,
+    };
+  }
 
   // Handle currency exchange explicitly
   if (isCurrencyExchangeRow(rawType, rawName, rawSymbol)) {

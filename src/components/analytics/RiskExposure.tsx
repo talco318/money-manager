@@ -61,7 +61,7 @@ export function RiskExposure({ stats, isLoading }: RiskExposureProps) {
         </div>
 
         {/* Legend */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40">
             <div className="flex items-center gap-2 mb-1">
               <span className="w-3 h-3 rounded-full bg-blue-600" />
@@ -81,7 +81,7 @@ export function RiskExposure({ stats, isLoading }: RiskExposureProps) {
             <div className="flex items-center gap-2 mb-1">
               <span className="w-3 h-3 rounded-full bg-indigo-400 dark:bg-indigo-600" />
               <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300">
-                כלכלת ישראל (שקל מקומי)
+                כלכלת ישראל (שקל + כספיות)
               </span>
             </div>
             <p className="text-xl font-black text-gray-900 dark:text-white">
@@ -89,6 +89,23 @@ export function RiskExposure({ stats, isLoading }: RiskExposureProps) {
             </p>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
               {maskAmount(formatILS(stats.domesticIsraelValueILS))}
+            </p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-3 h-3 rounded-full bg-emerald-500" />
+              <span className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                מזומן נזיל (₪ + $)
+              </span>
+            </div>
+            <p className="text-xl font-black text-gray-900 dark:text-white">
+              {stats.cashPercent}%
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              {stats.externalMoneyMarketILS > 0
+                ? `+ ${maskAmount(formatILS(stats.externalMoneyMarketILS))} בכספיות חיצוניות`
+                : 'נזילות בחשבון המסחר'}
             </p>
           </div>
         </div>

@@ -8,6 +8,10 @@ export {
   getCacheStats,
   resolveForeignTickerByName,
   getHistoricalUsdIlsLookup,
+  getMonthlyCloseSeries,
+  getDividendProfile,
+  isUsdLinkedIsraeliFund,
+  type DividendProfile,
   type QuoteData,
   type HistoricalData,
 } from './yahooFinance';

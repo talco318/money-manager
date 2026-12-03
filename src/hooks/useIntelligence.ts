@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { IntelligenceResult } from '@/lib/analytics/intelligence';
 
-const CACHE_KEY = 'mm_intelligence_cache_v1';
+const CACHE_KEY = 'mm_intelligence_cache_v3';
 
 export function useIntelligence() {
   const [data, setData] = useState<IntelligenceResult | null>(null);

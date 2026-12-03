@@ -64,19 +64,21 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
           </p>
         </div>
 
-        {/* Card 3: Realized Gains Year to Date */}
+        {/* Card 3: Real Tax Paid / Realized Gains Year to Date */}
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
           <div className="flex items-center justify-between text-blue-500 mb-2">
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
-              רווחי הון ממומשים השנה
+              {stats.hasTaxLedgerData ? 'מס ששולם בפועל השנה' : 'רווחי הון ממומשים השנה'}
             </span>
             <Sparkles className="w-5 h-5 text-blue-500" />
           </div>
           <p className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400">
-            {formatILS(stats.currentYearRealizedGainILS)}
+            {formatILS(stats.hasTaxLedgerData ? stats.currentYearTaxPaidILS : stats.currentYearRealizedGainILS)}
           </p>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-            חייבים במס רווחי הון לשנת 2026
+            {stats.hasTaxLedgerData
+              ? `החזר משוער מקצירה: ${formatILS(stats.estimatedRefundILS)}`
+              : `חייבים במס רווחי הון לשנת ${new Date().getFullYear()}`}
           </p>
         </div>
 
@@ -210,6 +212,17 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
             <p className="text-xs text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
               לא זוהו פוזיציות בהפסד כרגע בתיק. התיק שלך בצמיחה ירוקה ולא נדרשת קצירת הפסדים.
             </p>
+          </div>
+        )}
+        {/* Caveats / Disclaimers */}
+        {stats.caveats && stats.caveats.length > 0 && (
+          <div className="p-4 border-t border-gray-100 dark:border-gray-700/60 bg-gray-50/60 dark:bg-gray-900/30 space-y-1.5">
+            {stats.caveats.map((c, idx) => (
+              <p key={idx} className="text-[11px] text-gray-500 dark:text-gray-400 flex items-start gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                <span>{c}</span>
+              </p>
+            ))}
           </div>
         )}
       </div>

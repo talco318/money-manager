@@ -141,7 +141,7 @@ export async function calculateHoldings(): Promise<Map<string, HoldingData>> {
       tx.symbol.toUpperCase() === 'USD' ||
       tx.symbol.toUpperCase() === 'ILS' ||
       tx.symbol === '99028' ||
-      ['9993983', '9992983', '9992985', '9992975', '9999905', '900'].includes(tx.symbol) ||
+      ['9993983', '9992983', '9992985', '9992975', '9999905', '900', 'TAX_ILS'].includes(tx.symbol) ||
       isExpiredOptionSecurity(tx.symbol, tx.name, tx.rawType)
     ) continue;
 
@@ -477,17 +477,30 @@ export async function repairLegacyTransactions(): Promise<number> {
       }
     }
 
-    // Remove any internal Meitav tax-shield / bank sweep pseudo-transactions that may have leaked in
+    // Convert any legacy 'מס ששולם' / 'זיכוי מס' rows with non-zero ILS cash flow into canonical TAX_ILS tax entries
+    await prisma.transaction.updateMany({
+      where: {
+        symbol: { in: ['9993983', '9992983'] },
+        OR: [{ totalAmountILS: { gt: 0 } }, { totalAmountILS: { lt: 0 } }],
+        name: { contains: 'מס' },
+      },
+      data: {
+        type: 'tax',
+        symbol: 'TAX_ILS',
+        currency: 'ILS',
+      },
+    });
+
+    // Remove any internal zero-cash Meitav tax-shield / bank sweep pseudo-transactions
     const deletedInternalTax = await prisma.transaction.deleteMany({
       where: {
+        symbol: { not: 'TAX_ILS' },
         OR: [
           { symbol: { in: ['9993983', '9992983', '9992985', '9992975', '9999905'] } },
           { name: { contains: 'מגן מס' } },
-          { name: { contains: 'מס ששולם' } },
           { name: { contains: 'מס לשלם' } },
           { name: { contains: 'מס עתידי' } },
           { name: { contains: 'איפוס מגן מס' } },
-          { name: { contains: 'זיכוי מס' } },
           { name: { contains: 'פח"ק בבנק' } },
         ],
       },

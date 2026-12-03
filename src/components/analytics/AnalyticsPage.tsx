@@ -17,6 +17,7 @@ import { FxAttribution } from './FxAttribution';
 import { DividendYocDashboard } from './DividendYocDashboard';
 import { CpiTaxShield } from './CpiTaxShield';
 import { BehavioralAudit } from './BehavioralAudit';
+import { PortfolioXray } from './PortfolioXray';
 import {
   Trophy,
   Target,
@@ -32,12 +33,14 @@ import {
   RefreshCw,
   ShieldCheck,
   Brain,
+  Layers,
 } from 'lucide-react';
 
 type Tab =
   | 'cpi-shield'
-  | 'behavioral-audit'
   | 'tax-loss'
+  | 'portfolio-xray'
+  | 'behavioral-audit'
   | 'risk-metrics'
   | 'stress-test'
   | 'fx-attribution'
@@ -50,9 +53,10 @@ type Tab =
   | 'dividends';
 
 const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'cpi-shield', label: "ארביטראז' מדד (CPI Shield)", icon: ShieldCheck },
-  { id: 'behavioral-audit', label: 'בוחן החלטות ו-FOMO', icon: Brain },
   { id: 'tax-loss', label: 'קצירת הפסדים ומיטוב מס', icon: Scale },
+  { id: 'cpi-shield', label: "קרנות כספיות ומדד (CPI)", icon: ShieldCheck },
+  { id: 'portfolio-xray', label: 'רנטגן חפיפות ודמי ניהול', icon: Layers },
+  { id: 'behavioral-audit', label: 'בוחן החלטות ו-FOMO', icon: Brain },
   { id: 'risk-metrics', label: 'מדדי סיכון (Sharpe)', icon: Activity },
   { id: 'stress-test', label: 'סימולטור קיצון (Stress)', icon: ShieldAlert },
   { id: 'fx-attribution', label: 'פירוק תשואת מטבע (FX)', icon: ArrowRightLeft },
@@ -66,7 +70,7 @@ const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
 ];
 
 export function AnalyticsPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('cpi-shield');
+  const [activeTab, setActiveTab] = useState<Tab>('tax-loss');
   const { dividends, isLoading: isAnalyticsLoading, refresh: refreshAnalytics } = useAnalytics();
   const { data: intelligence, isLoading: isIntelLoading, refresh: refreshIntel, error: intelError } = useIntelligence();
 
@@ -134,7 +138,11 @@ export function AnalyticsPage() {
 
       {/* Content Rendering */}
       {activeTab === 'cpi-shield' && intelligence && (
-        <CpiTaxShield stats={intelligence.cpiTaxShield} isLoading={isIntelLoading} />
+        <CpiTaxShield stats={intelligence.cpiTaxShield} isLoading={isIntelLoading} onDataChanged={refreshIntel} />
+      )}
+
+      {activeTab === 'portfolio-xray' && intelligence?.portfolioXray && (
+        <PortfolioXray stats={intelligence.portfolioXray} isLoading={isIntelLoading} />
       )}
 
       {activeTab === 'behavioral-audit' && intelligence && (

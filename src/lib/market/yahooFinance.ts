@@ -466,3 +466,119 @@ export function getCacheStats(): { size: number; symbols: string[] } {
     symbols: Array.from(cache.keys()),
   };
 }
+
+// ============================================================================
+// Extended market-data helpers (monthly series, dividend profile, USD-linked funds)
+// ============================================================================
+
+/** True for TASE funds whose underlying is a USD-denominated foreign index fund (price moves with USD/ILS) */
+export function isUsdLinkedIsraeliFund(symbol: string): boolean {
+  return Boolean(ISRAELI_PROXY_MAPPING[symbol]?.inUSD);
+}
+
+const monthlySeriesCache = new Map<string, { data: Map<string, number>; timestamp: number }>();
+
+/**
+ * Month-end close series keyed by 'YYYY-MM'.
+ * - Israeli proxy funds are converted to ILS using the USD/ILS rate of each month-end (historical, not today's rate).
+ * - Plain US tickers stay in USD unless opts.convertUsdToIls is true.
+ */
+export async function getMonthlyCloseSeries(
+  symbol: string,
+  months = 40,
+  opts?: { convertUsdToIls?: boolean }
+): Promise<Map<string, number>> {
+  const key = `${symbol}|${months}|${opts?.convertUsdToIls ? 'ils' : 'native'}`;
+  const cached = monthlySeriesCache.get(key);
+  if (cached && Date.now() - cached.timestamp < 6 * 60 * 60 * 1000) {
+    return cached.data;
+  }
+
+  const out = new Map<string, number>();
+  try {
+    const proxy = ISRAELI_PROXY_MAPPING[symbol];
+    const fetchSymbol = proxy ? proxy.targetSymbol : symbol;
+    const mult = proxy?.multiplier ?? 1;
+    const needFx = Boolean(proxy?.inUSD) || Boolean(opts?.convertUsdToIls);
+
+    const start = new Date();
+    start.setMonth(start.getMonth() - months);
+
+    const [chart, fx] = await Promise.all([
+      yahooFinance.chart(fetchSymbol, { period1: start, period2: new Date(), interval: '1mo' }),
+      needFx ? getHistoricalUsdIlsLookup() : Promise.resolve(null),
+    ]);
+
+    const today = new Date();
+    for (const q of chart.quotes) {
+      const close = q.close ?? q.adjclose;
+      if (!close || close <= 0) continue;
+      const d = new Date(q.date);
+      const ym = d.toISOString().slice(0, 7);
+      const monthEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+      const cap = monthEnd > today ? today : monthEnd;
+      const fxRate = fx ? fx(cap) : 1;
+      out.set(ym, close * mult * fxRate);
+    }
+  } catch (error) {
+    console.warn(`Monthly series unavailable for ${symbol}:`, error);
+  }
+
+  monthlySeriesCache.set(key, { data: out, timestamp: Date.now() });
+  return out;
+}
+
+export interface DividendProfile {
+  annualPerShare: number;       // sum of cash dividends per share over the last 12 months (native currency)
+  paymentsLast12m: number;
+  eventMonths: number[];        // calendar month (1-12) of each ex-dividend event in the last 12 months
+  frequency: 'monthly' | 'quarterly' | 'semi-annual' | 'annual';
+  lastExDate: string | null;
+}
+
+const dividendProfileCache = new Map<string, { data: DividendProfile | null; timestamp: number }>();
+
+/**
+ * Real trailing-12-month cash-dividend profile from Yahoo Finance dividend events.
+ * Returns null for accumulating funds (no cash distributions) and Israeli proxy funds.
+ */
+export async function getDividendProfile(symbol: string): Promise<DividendProfile | null> {
+  if (ISRAELI_PROXY_MAPPING[symbol] || /^\d{6,8}$/.test(symbol)) return null;
+
+  const cached = dividendProfileCache.get(symbol);
+  if (cached && Date.now() - cached.timestamp < 12 * 60 * 60 * 1000) {
+    return cached.data;
+  }
+
+  let profile: DividendProfile | null = null;
+  try {
+    const end = new Date();
+    const start = new Date(end.getTime() - 366 * 24 * 60 * 60 * 1000);
+    const chart = await yahooFinance.chart(symbol, {
+      period1: start,
+      period2: end,
+      interval: '1d',
+      events: 'div',
+    });
+    const events = ((chart.events as unknown as { dividends?: Array<{ amount: number; date: Date }> } | undefined)
+      ?.dividends ?? []) as Array<{ amount: number; date: Date }>;
+
+    if (events.length > 0) {
+      const sorted = [...events].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      const annualPerShare = sorted.reduce((s, e) => s + (e.amount || 0), 0);
+      const count = sorted.length;
+      profile = {
+        annualPerShare,
+        paymentsLast12m: count,
+        eventMonths: sorted.map((e) => new Date(e.date).getUTCMonth() + 1),
+        frequency: count >= 10 ? 'monthly' : count >= 3 ? 'quarterly' : count === 2 ? 'semi-annual' : 'annual',
+        lastExDate: new Date(sorted[count - 1].date).toISOString().slice(0, 10),
+      };
+    }
+  } catch (error) {
+    console.warn(`Dividend profile unavailable for ${symbol}:`, error);
+  }
+
+  dividendProfileCache.set(symbol, { data: profile, timestamp: Date.now() });
+  return profile;
+}
