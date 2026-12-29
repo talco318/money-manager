@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { TaxHarvestingStats } from '@/lib/analytics/intelligence';
 import { usePrivacy } from '@/contexts/PrivacyContext';
 import {
@@ -22,31 +22,87 @@ interface TaxLossHarvestingProps {
 
 export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
   const { isPrivate } = usePrivacy();
+  const [filingAnnualReturn, setFilingAnnualReturn] = useState(false);
 
   const formatILS = (val: number) => {
     if (isPrivate) return '•••• ₪';
-    return `₪${Math.round(val).toLocaleString()}`;
+    const rounded = Math.round(val);
+    return rounded < 0 ? `-₪${Math.abs(rounded).toLocaleString()}` : `₪${rounded.toLocaleString()}`;
   };
 
   const hasCandidates = stats.candidates.length > 0;
+  const worthwhileGross = stats.worthwhileGrossTaxShieldILS ?? stats.totalPotentialTaxSavingsILS;
+  const worthwhileCosts = stats.worthwhileTotalCostsILS ?? 0;
+  const taxPaidCap = stats.hasTaxLedgerData
+    ? stats.currentYearTaxPaidILS
+    : stats.currentYearNetTaxableILS * 0.25;
+
+  const displayedNetBenefit = filingAnnualReturn
+    ? stats.totalNetBenefitAfterCostsILS
+    : (stats.netCashBenefitTodayILS ?? stats.totalNetBenefitAfterCostsILS);
+
+  const isCappedBelowFees =
+    !filingAnnualReturn && stats.worthwhileCandidatesCount > 0 && taxPaidCap < worthwhileCosts;
+
+  const effectiveScore = filingAnnualReturn
+    ? stats.totalNetBenefitAfterCostsILS >= 100
+      ? 'high'
+      : 'medium'
+    : stats.harvestOpportunityScore;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Annual Tax Return Toggle Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:px-5 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 shadow-xs">
+        <div className="text-xs text-gray-600 dark:text-gray-300">
+          <span className="font-bold text-gray-900 dark:text-white">מצב חישוב קיזוז:</span>{' '}
+          {filingAnnualReturn
+            ? 'מגיש דוח שנתי למס הכנסה — מגן מס לא מנוצל נשמר לשנים הבאות'
+            : 'ללא הגשת דוח שנתי — החזר מוגבל למס ששולם בפועל השנה בלבד (יתרה לא מנוצלת מתאפסת ב-31.12 במיטב)'}
+        </div>
+        <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 select-none">
+          <input
+            type="checkbox"
+            checked={filingAnnualReturn}
+            onChange={(e) => setFilingAnnualReturn(e.target.checked)}
+            className="w-4 h-4 accent-indigo-600 rounded"
+          />
+          <span className="text-xs font-bold text-gray-900 dark:text-white">
+            אני מגיש דוח שנתי (1301)
+          </span>
+        </label>
+      </div>
+
       {/* Overview Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Potential Net Tax Savings After Fees */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/30">
-          <div className="flex items-center justify-between text-emerald-500 mb-2">
+        {/* Card 1: Potential Net Tax Savings After Fees (Capped vs Carryforward) */}
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border ${
+            displayedNetBenefit > 0
+              ? 'bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent border-emerald-500/30'
+              : 'bg-gradient-to-br from-rose-500/10 via-rose-500/5 to-transparent border-rose-500/30'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
-              תועלת מס נטו (אחרי עמלות ומרווח)
+              {filingAnnualReturn
+                ? 'תועלת מס נטו (כולל העברה לשנה הבאה)'
+                : 'החזר מזומן נטו השנה (אחרי עמלות)'}
             </span>
-            <Scale className="w-5 h-5 text-emerald-500" />
+            <Scale className={`w-5 h-5 ${displayedNetBenefit > 0 ? 'text-emerald-500' : 'text-rose-500'}`} />
           </div>
-          <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            {formatILS(stats.totalNetBenefitAfterCostsILS ?? stats.totalPotentialTaxSavingsILS)}
+          <p
+            className={`text-xl sm:text-2xl font-black ${
+              displayedNetBenefit > 0
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            {displayedNetBenefit > 0 ? '+' : ''}
+            {formatILS(displayedNetBenefit)}
           </p>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-            מגן ברוטו: {formatILS(stats.totalPotentialTaxSavingsILS)} ({stats.worthwhileCandidatesCount ?? stats.candidates.length} פוזיציות משתלמות)
+            מגן ברוטו למשתלמות: {formatILS(worthwhileGross)} ({stats.worthwhileCandidatesCount ?? stats.candidates.length} פוזיציות) | עמלות+מרווח: ~{formatILS(worthwhileCosts)}
           </p>
         </div>
 
@@ -104,31 +160,41 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
       {/* Actionable Strategy Advice Banner */}
       <div
         className={`p-4 sm:p-5 rounded-2xl border flex items-start gap-3.5 ${
-          stats.harvestOpportunityScore === 'high'
+          isCappedBelowFees
+            ? 'bg-amber-500/10 border-amber-500/40 text-amber-950 dark:text-amber-200'
+            : effectiveScore === 'high'
             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-200'
-            : stats.harvestOpportunityScore === 'medium'
+            : effectiveScore === 'medium'
             ? 'bg-blue-500/10 border-blue-500/30 text-blue-950 dark:text-blue-200'
             : 'bg-gray-100 dark:bg-gray-800/60 border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-300'
         }`}
       >
         <div className="w-9 h-9 rounded-xl bg-white dark:bg-gray-800 flex items-center justify-center shrink-0 shadow-xs mt-0.5">
-          {stats.harvestOpportunityScore === 'high' ? (
+          {isCappedBelowFees ? (
+            <AlertTriangle className="w-5 h-5 text-amber-500" />
+          ) : effectiveScore === 'high' ? (
             <Sparkles className="w-5 h-5 text-emerald-500" />
           ) : (
             <Info className="w-5 h-5 text-blue-500" />
           )}
         </div>
         <div className="space-y-1">
-          <h4 className="text-sm font-bold flex items-center gap-2">
+          <h4 className="text-sm font-bold flex items-center gap-2 flex-wrap">
             המלצה אסטרטגית למיטוב מס:
-            {stats.harvestOpportunityScore === 'high' && (
+            {isCappedBelowFees ? (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500 text-white font-bold">
+                לא משתלם לקצור הכל ללא דוח שנתי
+              </span>
+            ) : effectiveScore === 'high' ? (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500 text-white font-bold">
                 הזדמנות גבוהה
               </span>
-            )}
+            ) : null}
           </h4>
           <p className="text-xs sm:text-sm leading-relaxed opacity-90">
-            {stats.actionableSummary}
+            {filingAnnualReturn
+              ? `במצב הגשת דוח שנתי (1301): ניתן לנצל את מלוא מגן המס של ${stats.worthwhileCandidatesCount} הפוזיציות המשתלמות (${formatILS(worthwhileGross)} ברוטו, ${formatILS(stats.totalNetBenefitAfterCostsILS)} נטו אחרי עמלות ומרווח) ולהעביר את היתרה לקיזוז בשנים הבאות.`
+              : stats.actionableSummary}
           </p>
         </div>
       </div>
@@ -173,7 +239,19 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
           <div className="divide-y divide-gray-100 dark:divide-gray-700/50">
             {stats.candidates.map((c) => {
               const totalCostEst = (c.estimatedRoundTripCommissionILS || 0) + (c.estimatedSpreadILS || 0);
-              const isWorthwhile = c.isEconomicallyWorthwhile ?? true;
+              const rawNet = c.netBenefitAfterCostsILS ?? c.potentialTaxSavingsILS;
+              const cappedNet = Math.min(c.potentialTaxSavingsILS, taxPaidCap) - totalCostEst;
+              const effectiveNet = filingAnnualReturn ? rawNet : cappedNet;
+              const isWorthwhile = (c.isEconomicallyWorthwhile ?? true) && effectiveNet > 15;
+              const badgeText = !c.isEconomicallyWorthwhile
+                ? c.verdictLabel
+                : !filingAnnualReturn && cappedNet <= 15
+                ? 'מוגבל ע״י תקרת המס ששולם השנה'
+                : effectiveNet <= 40
+                ? 'גבולי מאוד אחרי עמלות ומרווח'
+                : filingAnnualReturn
+                ? 'משתלם (עם העברה בדוח שנתי)'
+                : 'משתלם מול החזר מס אמיתי';
               return (
               <div
                 key={c.symbol}
@@ -196,12 +274,12 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           !isWorthwhile
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
-                            : (c.netBenefitAfterCostsILS || 0) <= 40
+                            : effectiveNet <= 40
                             ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
                             : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                         }`}
                       >
-                        {c.verdictLabel || (isWorthwhile ? 'משתלם' : 'לא משתלם')}
+                        {badgeText}
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -238,7 +316,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                             : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        נטו אחרי עמלות
+                        {filingAnnualReturn ? 'נטו אחרי עמלות' : 'החזר נטו השנה'}
                       </p>
                       <p
                         className={`font-black text-sm ${
@@ -247,8 +325,8 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                             : 'text-rose-700 dark:text-rose-300'
                         }`}
                       >
-                        {(c.netBenefitAfterCostsILS || 0) >= 0 ? '+' : ''}
-                        {formatILS(c.netBenefitAfterCostsILS ?? c.potentialTaxSavingsILS)}
+                        {effectiveNet > 0 ? '+' : ''}
+                        {formatILS(effectiveNet)}
                       </p>
                     </div>
                   </div>
@@ -365,6 +443,14 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                           {formatILS(g.futureTaxEliminatedILS)}
                         </p>
                       </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40">
+                        <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                          עלות עמלות+מרווח משוערת
+                        </p>
+                        <p className="text-sm font-black text-amber-800 dark:text-amber-300">
+                          -{formatILS((g.estimatedRoundTripCommissionILS || 0) + (g.estimatedSpreadILS || 0))}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -406,7 +492,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
             <span className="font-bold text-gray-900 dark:text-white block mb-1">
               3. זיכוי מס בחשבון
             </span>
-            מגן המס מקזז מיידית מס רווחי הון ששולם על עסקאות אחרות השנה, או נשמר לקיזוז עתידי ללא הגבלת זמן.
+            מגן המס מקזז מיידית מס רווחי הון ששולם על עסקאות אחרות השנה, או מועבר לשנים הבאות ללא הגבלת זמן (רק באמצעות הגשת דוח שנתי למס הכנסה; במיטב היתרה הלא מנוצלת מתאפסת ב-31 בדצמבר).
           </div>
         </div>
       </div>

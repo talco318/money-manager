@@ -138,6 +138,8 @@ export interface TaxGainStepUpCandidate {
   suggestedSharesToSell: number;
   estimatedGainOffsetILS: number;
   futureTaxEliminatedILS: number;
+  estimatedRoundTripCommissionILS: number;
+  estimatedSpreadILS: number;
 }
 
 export interface ConsolidationTip {
@@ -154,6 +156,9 @@ export interface ConsolidationTip {
 export interface TaxHarvestingStats {
   candidates: TaxLossCandidate[];
   worthwhileCandidatesCount: number;
+  worthwhileGrossTaxShieldILS: number;
+  worthwhileTotalCostsILS: number;
+  netCashBenefitTodayILS: number;
   totalNetBenefitAfterCostsILS: number;
   consolidationTip: ConsolidationTip | null;
   gainStepUpCandidates: TaxGainStepUpCandidate[];
@@ -1130,9 +1135,30 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
   const worthwhileCandidates = taxLossCandidates.filter((c) => c.isEconomicallyWorthwhile);
   const worthwhileCandidatesCount = worthwhileCandidates.length;
-  const totalNetBenefitAfterCostsILS = worthwhileCandidates.reduce(
-    (s, c) => s + Math.max(0, c.netBenefitAfterCostsILS),
+
+  // Exclude unprofitable positions (like QQQ) from ALL summary aggregates & Step-Up budget
+  const worthwhileUnrealizedLossILS = worthwhileCandidates.reduce(
+    (s, c) => s + Math.abs(c.unrealizedLossILS),
     0
+  );
+  const worthwhileGrossTaxShieldILS = worthwhileCandidates.reduce(
+    (s, c) => s + c.potentialTaxSavingsILS,
+    0
+  );
+  const rawWorthwhileCostsILS = worthwhileCandidates.reduce(
+    (s, c) => s + c.estimatedRoundTripCommissionILS + c.estimatedSpreadILS,
+    0
+  );
+  // Account for 3-trade consolidation savings if both GOOG & GOOGL are worthwhile
+  const consolidationCommissionSavingILS =
+    consolidationTip && googCand?.isEconomicallyWorthwhile && googlCand?.isEconomicallyWorthwhile
+      ? consolidationTip.commissionSavedILS
+      : 0;
+  const worthwhileTotalCostsILS = Math.max(0, rawWorthwhileCostsILS - consolidationCommissionSavingILS);
+
+  const totalNetBenefitAfterCostsILS = Math.max(
+    0,
+    worthwhileGrossTaxShieldILS - worthwhileTotalCostsILS
   );
 
   const totalPotentialTaxSavingsILS = totalUnrealizedLossILS * 0.25;
@@ -1140,13 +1166,18 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   const reclaimableCapILS = hasTaxLedgerData
     ? currentYearTaxPaidILS
     : currentYearNetTaxableILS * 0.25;
-  const estimatedRefundILS = Math.min(totalPotentialTaxSavingsILS, reclaimableCapILS);
+  const estimatedRefundILS = Math.min(worthwhileGrossTaxShieldILS, reclaimableCapILS);
+
+  // Net cash benefit TODAY (without filing an annual tax return to carry forward unused losses)
+  const netCashBenefitTodayILS =
+    worthwhileCandidatesCount > 0
+      ? Math.min(worthwhileGrossTaxShieldILS, reclaimableCapILS) - worthwhileTotalCostsILS
+      : 0;
 
   // Israeli Cost-Basis Shift (Step-Up):
-  // ONLY relevant when there is genuine EXCESS harvestable loss beyond YTD tax already paid!
-  // Note: Selling a loser & rebuying + selling a winner & rebuying has ₪0 net lifetime tax impact (before commissions).
+  // ONLY use worthwhile unrealized losses (excluding unprofitable positions like QQQ) beyond YTD tax paid
   const lossNeededForYtdRefundILS = reclaimableCapILS * 4;
-  const remainingLossForStepUpILS = Math.max(0, totalUnrealizedLossILS - lossNeededForYtdRefundILS);
+  const remainingLossForStepUpILS = Math.max(0, worthwhileUnrealizedLossILS - lossNeededForYtdRefundILS);
 
   const gainStepUpCandidates: TaxGainStepUpCandidate[] = [];
   let budgetLeft = remainingLossForStepUpILS > 500 ? remainingLossForStepUpILS : 0;
@@ -1159,6 +1190,15 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       : Math.min(g.quantity, Number(rawShares.toFixed(2)));
     const estimatedGainOffsetILS = Math.min(budgetLeft, suggestedSharesToSell * g.gainPerShareILS);
     if (estimatedGainOffsetILS < 50) continue;
+
+    const legIsUSD = g.currency.toUpperCase() === 'USD';
+    const tradeValueILS = suggestedSharesToSell * g.currentPrice * (legIsUSD ? usdIlsRate : 1);
+    const stepUpCommissionILS = legIsUSD
+      ? 14 * usdIlsRate
+      : Math.max(4.65, tradeValueILS * 0.0007) * 2;
+    const stepUpSpreadILS = legIsUSD
+      ? Math.max(4, tradeValueILS * 0.001)
+      : Math.max(8, tradeValueILS * 0.0015);
 
     gainStepUpCandidates.push({
       symbol: g.symbol,
@@ -1173,6 +1213,8 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       suggestedSharesToSell,
       estimatedGainOffsetILS: Number(estimatedGainOffsetILS.toFixed(2)),
       futureTaxEliminatedILS: Number((estimatedGainOffsetILS * 0.25).toFixed(2)),
+      estimatedRoundTripCommissionILS: Number(stepUpCommissionILS.toFixed(2)),
+      estimatedSpreadILS: Number(stepUpSpreadILS.toFixed(2)),
     });
     budgetLeft -= estimatedGainOffsetILS;
   }
@@ -1186,16 +1228,23 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     'חשוב להבין את המתמטיקה: מכירת הפסד וקנייתו מחדש יחד עם מכירת רווח וקנייתו מחדש (Step-Up) אינה יוצרת "כסף חינם" — השפעת המס המצטברת לאורך החיים היא ₪0 (ועולה עמלות ומרווח). Step-Up הגיוני רק אם ממילא יוצאים מהנייר המפסיד, שילמת השנה ₪0 מס, ואינך רוצה להגיש דוח שנתי להעברת ההפסד לשנה הבאה. בנוסף, אף שאין בישראל חוק Wash Sale פורמלי, סעיף 86 (עסקה מלאכותית) חל — לכן מעבר לקרן מתחרה על אותו מדד או איחוד GOOG/GOOGL נקי יותר משפטית. סדר קיזוז: הפסד חו"ל מתקזז קודם מול רווחי/דיבידנדי חו"ל ורק אז מול ישראל.';
 
   let harvestOpportunityScore: 'high' | 'medium' | 'low' | 'none' = 'none';
-  let actionableSummary = 'לא נמצאו פוזיציות בהפסד משמעותי לקצירת מס כרגע.';
+  let actionableSummary = 'לא נמצאו פוזיציות בהפסד משתלם לקצירת מס אחרי עמלות כרגע.';
 
-  if (taxLossCandidates.length > 0 && reclaimableCapILS > 0) {
+  if (worthwhileCandidatesCount > 0 && netCashBenefitTodayILS >= 100) {
     harvestOpportunityScore = 'high';
     actionableSummary = hasTaxLedgerData
-      ? `שילמת השנה בפועל ₪${Math.round(currentYearTaxPaidILS).toLocaleString()} מס רווחי הון במיטב. קצירת ההפסדים ב-${taxLossCandidates.length} הפוזיציות המופסדות יכולה להחזיר לך כ-₪${Math.round(estimatedRefundILS).toLocaleString()} במזומן לחשבון בסוף דצמבר!`
-      : `זוהו רווחי הון ממומשים בסך ₪${Math.round(currentYearNetTaxableILS).toLocaleString()} השנה. קצירת הפסדים יכולה לקזז עד ₪${Math.round(estimatedRefundILS).toLocaleString()} ממס רווחי ההון.`;
-  } else if (taxLossCandidates.length > 0) {
+      ? `שילמת השנה בפועל ₪${Math.round(currentYearTaxPaidILS).toLocaleString()} מס רווחי הון במיטב. קצירת ${worthwhileCandidatesCount} הפוזיציות המשתלמות יכולה להחזיר לך כ-₪${Math.round(estimatedRefundILS).toLocaleString()} ברוטו (~₪${Math.round(netCashBenefitTodayILS).toLocaleString()} נטו במזומן אחרי עמלות ומרווח של ~₪${Math.round(worthwhileTotalCostsILS).toLocaleString()}).`
+      : `זוהו רווחי הון ממומשים בסך ₪${Math.round(currentYearNetTaxableILS).toLocaleString()} השנה. קצירת ${worthwhileCandidatesCount} הפוזיציות המשתלמות יכולה להניב כ-₪${Math.round(netCashBenefitTodayILS).toLocaleString()} נטו אחרי עמלות.`;
+  } else if (worthwhileCandidatesCount > 0 && reclaimableCapILS > 0 && netCashBenefitTodayILS < 100) {
+    harvestOpportunityScore = 'low';
+    const netStr =
+      netCashBenefitTodayILS >= 0
+        ? `+₪${Math.round(netCashBenefitTodayILS).toLocaleString()}`
+        : `-₪${Math.round(Math.abs(netCashBenefitTodayILS)).toLocaleString()}`;
+    actionableSummary = `זהירות: המס ששולם השנה (₪${Math.round(reclaimableCapILS).toLocaleString()}) נמוך או קרוב לעלות העמלות והמרווח של כל ${worthwhileCandidatesCount} הפוזיציות יחד (~₪${Math.round(worthwhileTotalCostsILS).toLocaleString()}). ללא הגשת דוח שנתי, קצירה גורפת עלולה להניב ${netStr} נטו — כדאי לקצור לכל היותר פוזיציה קטנה אחת (או להעלות את האקסל השנתי המלא ממיטב אם חסרות שורות מס).`;
+  } else if (worthwhileCandidatesCount > 0) {
     harvestOpportunityScore = 'medium';
-    actionableSummary = `זוהו ${taxLossCandidates.length} פוזיציות בהפסד צבור של ₪${Math.round(totalUnrealizedLossILS).toLocaleString()}. מכירתן תייצר מגן מס עתידי בשווי ₪${Math.round(totalPotentialTaxSavingsILS).toLocaleString()} לקיזוז מול רווחים עתידיים.`;
+    actionableSummary = `זוהו ${worthwhileCandidatesCount} פוזיציות משתלמות בהפסד צבור (מגן ברוטו ₪${Math.round(worthwhileGrossTaxShieldILS).toLocaleString()}, נטו ~₪${Math.round(totalNetBenefitAfterCostsILS).toLocaleString()} אחרי עמלות). מכיוון שלא נרשם מס ששולם השנה, מימוש המגן בשנים הבאות ידרוש הגשת דוח שנתי למס הכנסה.`;
   }
 
   const taxCaveats: string[] = [
@@ -1211,6 +1260,9 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   const taxHarvesting: TaxHarvestingStats = {
     candidates: taxLossCandidates,
     worthwhileCandidatesCount,
+    worthwhileGrossTaxShieldILS: Number(worthwhileGrossTaxShieldILS.toFixed(2)),
+    worthwhileTotalCostsILS: Number(worthwhileTotalCostsILS.toFixed(2)),
+    netCashBenefitTodayILS: Number(netCashBenefitTodayILS.toFixed(2)),
     totalNetBenefitAfterCostsILS: Number(totalNetBenefitAfterCostsILS.toFixed(2)),
     consolidationTip,
     gainStepUpCandidates,
