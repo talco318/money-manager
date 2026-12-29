@@ -6,4 +6,5 @@ export { FrictionAnalytics } from './FrictionAnalytics';
 export { RiskExposure } from './RiskExposure';
 export { WealthSimulator } from './WealthSimulator';
 export { PortfolioXray } from './PortfolioXray';
+export { YearEndReview } from './YearEndReview';
 export { AnalyticsPage } from './AnalyticsPage';

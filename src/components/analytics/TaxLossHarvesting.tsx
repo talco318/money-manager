@@ -12,6 +12,8 @@ import {
   Info,
   CheckCircle2,
   TrendingDown,
+  TrendingUp,
+  RefreshCw,
 } from 'lucide-react';
 
 interface TaxLossHarvestingProps {
@@ -225,6 +227,89 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Israeli Tax-Gain Step-Up Pairing (Sell Loss + Sell Gain Simultaneously & Buy Back Next Day) */}
+      <div className="bg-white dark:bg-gray-800/80 rounded-2xl border border-indigo-200/70 dark:border-indigo-800/50 overflow-hidden shadow-xs">
+        <div className="p-4 sm:p-5 border-b border-indigo-100 dark:border-indigo-900/40 bg-gradient-to-l from-indigo-50/70 via-white to-white dark:from-indigo-950/30 dark:via-gray-800/80 dark:to-gray-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-gray-900 dark:text-white text-base flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 text-indigo-500" />
+              זיווג קיזוז ישראלי — איפוס מס עתידי (Tax-Gain Step-Up)
+            </h3>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+              מכירת מניה בהפסד במקביל למכירת חלק מנייר ברווח באותו סכום — וקנייה מחדש ביום המסחר הבא (ללא חוק Wash Sale בישראל)
+            </p>
+          </div>
+          {stats.totalFutureTaxStepUpSavingsILS > 0 && (
+            <span className="text-xs font-black px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 self-start sm:self-auto">
+              איפוס מס עתידי: עד {formatILS(stats.totalFutureTaxStepUpSavingsILS)}
+            </span>
+          )}
+        </div>
+
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/60 dark:border-indigo-800/40 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+            <span>{stats.israeliTaxRulesNote}</span>
+          </div>
+
+          {stats.gainStepUpCandidates && stats.gainStepUpCandidates.length > 0 && hasCandidates ? (
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-300">
+                הצעות לזיווג מול מגן המס ({formatILS(stats.totalUnrealizedLossILS)} הפסד צבור זמין):
+              </p>
+              <div className="divide-y divide-gray-100 dark:divide-gray-700/50 border border-gray-100 dark:border-gray-700/60 rounded-xl overflow-hidden">
+                {stats.gainStepUpCandidates.map((g) => (
+                  <div
+                    key={g.symbol}
+                    className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900/30 hover:bg-gray-50/70 dark:hover:bg-gray-800/50 transition-colors"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <TrendingUp className="w-4 h-4 text-emerald-500" />
+                        <span className="font-black text-gray-900 dark:text-white text-sm">
+                          {g.symbol}
+                        </span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                          • {g.name}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+                        רווח צבור כולל: <strong className="text-emerald-600 dark:text-emerald-400">+{formatILS(g.unrealizedGainILS)} (+{g.unrealizedGainPercent.toFixed(1)}%)</strong> | מחזיק {g.quantity.toLocaleString()} יח&apos;
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 sm:text-left">
+                      <div className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40">
+                        <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                          כמות מומלצת למכירה וקנייה מחדש
+                        </p>
+                        <p className="text-sm font-black text-blue-900 dark:text-blue-200">
+                          {g.suggestedSharesToSell.toLocaleString()} יחידות
+                        </p>
+                      </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40">
+                        <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                          מס עתידי שמתאפס (Step-Up)
+                        </p>
+                        <p className="text-sm font-black text-indigo-700 dark:text-indigo-300">
+                          +{formatILS(g.futureTaxEliminatedILS)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {hasCandidates
+                ? 'אין כרגע פוזיציות ברווח משמעותי לזיווג מול ההפסדים.'
+                : 'כרגע אין פוזיציות בהפסד לייצור מגן מס לזיווג.'}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Explanatory Guide Box */}

@@ -172,6 +172,55 @@ model MoneyMarketLot {
 }
 
 // ============================================
+// TradeLesson - תחקיר טריידים והפקת לקחים (פוסט-מורטם)
+// ============================================
+model TradeLesson {
+  id          String   @id @default(cuid())
+  year        Int      // e.g. 2026, or 0 for all-time
+  symbol      String
+  entryReason String?  @db.Text
+  whatWorked  String?  @db.Text
+  whatToAvoid String?  @db.Text
+  aiTakeaway  String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([year, symbol])
+  @@index([year])
+}
+
+// ============================================
+// HoldingAudit - ניקוי תיק והחלטות לשנה החדשה
+// ============================================
+model HoldingAudit {
+  id            String   @id @default(cuid())
+  targetYear    Int      @default(2027)
+  symbol        String
+  decision      String   @default("keep") // keep, trim, exit, stop_loss
+  stopLossPrice Float?
+  note          String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([targetYear, symbol])
+  @@index([targetYear])
+}
+
+// ============================================
+// SecurityCheckItem - צ'קליסט אבטחה ו-2FA שנתי
+// ============================================
+model SecurityCheckItem {
+  id            String    @id @default(cuid())
+  key           String    @unique
+  label         String
+  checked       Boolean   @default(false)
+  lastCheckedAt DateTime?
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// ============================================
 // Settings - הגדרות המערכת
 // ============================================
 model Settings {
@@ -180,6 +229,7 @@ model Settings {
   currencyDisplay     String   @default("USD") // USD, ILS, both
   refreshInterval     Int      @default(15) // minutes
   notificationsEnabled Boolean @default(true)
+  targetEtfPercent    Float    @default(80) // יעד אחוז תעודות סל מתוך החלק המנייתי
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }

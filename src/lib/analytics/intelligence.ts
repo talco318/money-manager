@@ -120,8 +120,27 @@ export interface TaxLedgerEntry {
   kind: 'paid' | 'refund';
 }
 
+export interface TaxGainStepUpCandidate {
+  symbol: string;
+  name: string;
+  currency: string;
+  quantity: number;
+  avgPrice: number;
+  currentPrice: number;
+  unrealizedGainILS: number;
+  unrealizedGainPercent: number;
+  gainPerShareILS: number;
+  suggestedSharesToSell: number;
+  estimatedGainOffsetILS: number;
+  futureTaxEliminatedILS: number;
+}
+
 export interface TaxHarvestingStats {
   candidates: TaxLossCandidate[];
+  gainStepUpCandidates: TaxGainStepUpCandidate[];
+  remainingLossForStepUpILS: number;
+  totalFutureTaxStepUpSavingsILS: number;
+  israeliTaxRulesNote: string;
   totalUnrealizedLossILS: number;
   totalPotentialTaxSavingsILS: number;
   currentYearRealizedGainILS: number;
@@ -384,6 +403,43 @@ export interface BehavioralAuditStats {
   }[];
 }
 
+export interface YearEndHoldingItem {
+  symbol: string;
+  name: string;
+  currency: string;
+  quantity: number;
+  avgPrice: number;
+  currentPrice: number;
+  currentValueILS: number;
+  unrealizedPnLILS: number;
+  unrealizedPnLPercent: number;
+  weightPercent: number;
+  assetClass: 'etf' | 'stock';
+}
+
+export interface CoreSatelliteBalance {
+  etfValueILS: number;
+  etfPercentOfEquities: number;
+  etfPercentOfTotal: number;
+  activeStocksValueILS: number;
+  activePercentOfEquities: number;
+  activePercentOfTotal: number;
+  cashAndMoneyMarketILS: number;
+  cashAndMoneyMarketPercentOfTotal: number;
+  totalEquitiesILS: number;
+  totalNetWorthILS: number;
+  etfHoldings: { symbol: string; name: string; valueILS: number; weightOfEquities: number }[];
+  activeHoldings: { symbol: string; name: string; valueILS: number; weightOfEquities: number }[];
+}
+
+export interface YearEndReviewData {
+  reviewYear: number;
+  targetYear: number;
+  availableYears: number[];
+  openHoldings: YearEndHoldingItem[];
+  coreSatellite: CoreSatelliteBalance;
+}
+
 export interface IntelligenceResult {
   positions: PositionLifecycle[];
   tradingStats: TradingStats;
@@ -398,6 +454,7 @@ export interface IntelligenceResult {
   cpiTaxShield: CpiTaxShieldResult;
   behavioralAudit: BehavioralAuditStats;
   portfolioXray: PortfolioXrayResult;
+  yearEndReview: YearEndReviewData;
   moneyMarketLots: {
     id: string;
     institution: string;
@@ -410,6 +467,27 @@ export interface IntelligenceResult {
     includeInNetWorth: boolean;
   }[];
   lastUpdated: string;
+}
+
+// Known broad-market / index ETFs (US + LSE + TASE)
+const KNOWN_ETF_TICKERS = new Set([
+  'QQQ', 'QQQM', 'SPY', 'VOO', 'IVV', 'VTI', 'VXUS', 'VT', 'SCHD', 'IWM', 'DIA',
+  'SMH', 'SOXX', 'XLK', 'XLF', 'XLV', 'XLE', 'ARKK', 'TLT', 'GLD', 'SLV',
+  'CSPX.L', 'IWDA.L', 'EIMI.L', 'SPXS.L', 'VWRA.L', 'VUAA.L',
+  '1159250', '1159235', '1159169', '1183441', '1238203', '1148949',
+]);
+
+function isEtfHolding(symbol: string, name: string): boolean {
+  const sym = (symbol || '').toUpperCase().trim();
+  if (KNOWN_ETF_TICKERS.has(sym)) return true;
+  const n = (name || '').toUpperCase();
+  if (
+    /ETF|TRUST|INDEX|ISHARES|VANGUARD|INVESCO|SPDR|UCITS|MSCI|S&P|NASDAQ|QQQ|ATF/.test(n) ||
+    /איישרס|אינ\.חוץ|אינבסקו|הרל\.אינ|תכלית|קסם|מחקה|סל |ת"א|מדד|קרן/.test(name || '')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 // Domestic Israeli securities (traded in Israel with Israeli economic exposure)
@@ -883,6 +961,17 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   const currentYearTaxPaidILS = Math.max(0, taxPaidGrossILS - taxRefundedILS);
 
   const taxLossCandidates: TaxLossCandidate[] = [];
+  const rawGainHoldings: {
+    symbol: string;
+    name: string;
+    currency: string;
+    quantity: number;
+    avgPrice: number;
+    currentPrice: number;
+    unrealizedGainILS: number;
+    unrealizedGainPercent: number;
+    gainPerShareILS: number;
+  }[] = [];
   const quotesMissingSymbols: string[] = [];
   let totalUnrealizedLossILS = 0;
 
@@ -925,6 +1014,8 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       } else if (realForeignPnLILS < 0 && nominalPnLILS >= 0) {
         // Nominally profitable in ILS due to USD surge -> no deductible tax loss under Section 92
         recognizedTaxPnLILS = 0;
+      } else if (realForeignPnLILS > 0 && nominalPnLILS > 0) {
+        recognizedTaxPnLILS = Math.min(realForeignPnLILS, nominalPnLILS);
       }
     }
 
@@ -950,10 +1041,23 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
         potentialTaxSavingsILS: Number(potentialTaxSavingsILS.toFixed(2)),
         replacementSuggestion: REPLACEMENT_PAIRS[h.symbol] || null,
       });
+    } else if (recognizedTaxPnLILS > 100 && h.quantity > 0) {
+      rawGainHoldings.push({
+        symbol: h.symbol,
+        name: h.name,
+        currency: h.currency || 'USD',
+        quantity: h.quantity,
+        avgPrice: Number(h.avgPrice.toFixed(2)),
+        currentPrice: Number(currentPrice.toFixed(2)),
+        unrealizedGainILS: Number(recognizedTaxPnLILS.toFixed(2)),
+        unrealizedGainPercent: Number(unrealizedPnLPercent.toFixed(2)),
+        gainPerShareILS: recognizedTaxPnLILS / h.quantity,
+      });
     }
   }
 
   taxLossCandidates.sort((a, b) => a.unrealizedLossILS - b.unrealizedLossILS);
+  rawGainHoldings.sort((a, b) => b.unrealizedGainILS - a.unrealizedGainILS);
 
   const totalPotentialTaxSavingsILS = totalUnrealizedLossILS * 0.25;
   const currentYearNetTaxableILS = Math.max(0, currentYearRealizedGainILS);
@@ -961,6 +1065,50 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     ? currentYearTaxPaidILS
     : currentYearNetTaxableILS * 0.25;
   const estimatedRefundILS = Math.min(totalPotentialTaxSavingsILS, reclaimableCapILS);
+
+  // Israeli Tax-Gain Step-Up Pairing:
+  // Any unrealized loss left after offsetting YTD tax paid (or full unrealized loss if no YTD tax paid)
+  // can be paired with selling a profitable holding simultaneously & buying both back the next trading day (no Wash Sale in Israel!)
+  const lossNeededForYtdRefundILS = reclaimableCapILS * 4;
+  const remainingLossForStepUpILS = Math.max(0, totalUnrealizedLossILS - lossNeededForYtdRefundILS);
+  const pairingBudgetILS = remainingLossForStepUpILS > 100 ? remainingLossForStepUpILS : totalUnrealizedLossILS;
+
+  const gainStepUpCandidates: TaxGainStepUpCandidate[] = [];
+  let budgetLeft = pairingBudgetILS;
+  for (const g of rawGainHoldings) {
+    if (budgetLeft <= 50 || g.gainPerShareILS <= 0) continue;
+    const rawShares = budgetLeft / g.gainPerShareILS;
+    const isWholeOnly = g.currency === 'ILS' || Number.isInteger(g.quantity);
+    const suggestedSharesToSell = isWholeOnly
+      ? Math.min(g.quantity, Math.max(1, Math.floor(rawShares)))
+      : Math.min(g.quantity, Number(rawShares.toFixed(2)));
+    const estimatedGainOffsetILS = Math.min(budgetLeft, suggestedSharesToSell * g.gainPerShareILS);
+    if (estimatedGainOffsetILS < 50) continue;
+
+    gainStepUpCandidates.push({
+      symbol: g.symbol,
+      name: g.name,
+      currency: g.currency,
+      quantity: g.quantity,
+      avgPrice: g.avgPrice,
+      currentPrice: g.currentPrice,
+      unrealizedGainILS: g.unrealizedGainILS,
+      unrealizedGainPercent: g.unrealizedGainPercent,
+      gainPerShareILS: Number(g.gainPerShareILS.toFixed(2)),
+      suggestedSharesToSell,
+      estimatedGainOffsetILS: Number(estimatedGainOffsetILS.toFixed(2)),
+      futureTaxEliminatedILS: Number((estimatedGainOffsetILS * 0.25).toFixed(2)),
+    });
+    budgetLeft -= estimatedGainOffsetILS;
+  }
+
+  const totalFutureTaxStepUpSavingsILS = gainStepUpCandidates.reduce(
+    (s, c) => s + c.futureTaxEliminatedILS,
+    0
+  );
+
+  const israeliTaxRulesNote =
+    'בישראל (בשונה מארה״ב) אין חוק Wash Sale של 30 יום: ניתן למכור נייר מופסד לקיבוע מגן מס, ובמקביל למכור נייר מורווח באותו סכום רווח כדי לאפס את חבות המס העתידית (Step-Up לעלות הרכישה) — ולקנות מחדש כבר ביום המסחר הבא. מומלץ לבצע לפחות 2–3 ימי עסקים לפני ה-31 בדצמבר (סליקת T+1/T+2).';
 
   let harvestOpportunityScore: 'high' | 'medium' | 'low' | 'none' = 'none';
   let actionableSummary = 'לא נמצאו פוזיציות בהפסד משמעותי לקצירת מס כרגע.';
@@ -987,6 +1135,10 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
   const taxHarvesting: TaxHarvestingStats = {
     candidates: taxLossCandidates,
+    gainStepUpCandidates,
+    remainingLossForStepUpILS: Number(remainingLossForStepUpILS.toFixed(2)),
+    totalFutureTaxStepUpSavingsILS: Number(totalFutureTaxStepUpSavingsILS.toFixed(2)),
+    israeliTaxRulesNote,
     totalUnrealizedLossILS: Number(totalUnrealizedLossILS.toFixed(2)),
     totalPotentialTaxSavingsILS: Number(totalPotentialTaxSavingsILS.toFixed(2)),
     currentYearRealizedGainILS: Number(currentYearRealizedGainILS.toFixed(2)),
@@ -1767,6 +1919,92 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
   const portfolioXray = computePortfolioXray(holdingsForXray, totalCashILS, moneyMarketRows);
 
+  // ==========================================
+  // 14. Year-End Review Data (Open Holdings Audit + Core/Satellite ETF vs Active Balance)
+  // ==========================================
+  const reviewYear = new Date().getFullYear();
+  const targetYear = reviewYear + 1;
+  const yearSet = new Set<number>([reviewYear]);
+  for (const p of positions) {
+    const y = Number(p.lastDate.slice(0, 4));
+    if (Number.isFinite(y) && y >= 2018) yearSet.add(y);
+  }
+  const availableYears = Array.from(yearSet).sort((a, b) => b - a);
+
+  let etfValueILS = 0;
+  let activeStocksValueILS = 0;
+  const openHoldingsForReview: YearEndHoldingItem[] = [];
+
+  for (const h of holdings) {
+    const isUSD = (h.currency || '').toUpperCase() === 'USD';
+    const quote = liveQuotesMap.get(h.symbol);
+    const currentPrice = quote?.price || h.avgPrice;
+    const currentValueNative = h.quantity * currentPrice;
+    const currentValueILS = isUSD ? currentValueNative * usdIlsRate : currentValueNative;
+    const costILS = isUSD ? h.totalCost * usdIlsRate : h.totalCost;
+    const unrealizedPnLILS = currentValueILS - costILS;
+    const unrealizedPnLPercent = costILS > 0 ? (unrealizedPnLILS / costILS) * 100 : 0;
+    const assetClass: 'etf' | 'stock' = isEtfHolding(h.symbol, h.name) ? 'etf' : 'stock';
+
+    if (assetClass === 'etf') etfValueILS += currentValueILS;
+    else activeStocksValueILS += currentValueILS;
+
+    openHoldingsForReview.push({
+      symbol: h.symbol,
+      name: h.name,
+      currency: h.currency || 'USD',
+      quantity: Number(h.quantity.toFixed(4)),
+      avgPrice: Number(h.avgPrice.toFixed(2)),
+      currentPrice: Number(currentPrice.toFixed(2)),
+      currentValueILS: Number(currentValueILS.toFixed(2)),
+      unrealizedPnLILS: Number(unrealizedPnLILS.toFixed(2)),
+      unrealizedPnLPercent: Number(unrealizedPnLPercent.toFixed(2)),
+      weightPercent: Number(((currentValueILS / Math.max(1, netWorthILS)) * 100).toFixed(1)),
+      assetClass,
+    });
+  }
+
+  openHoldingsForReview.sort((a, b) => b.currentValueILS - a.currentValueILS);
+
+  const totalEquitiesILS = Math.max(1, etfValueILS + activeStocksValueILS);
+  const cashAndMoneyMarketILS = totalCashILS + externalMoneyMarketILS;
+  const coreSatellite: CoreSatelliteBalance = {
+    etfValueILS: Number(etfValueILS.toFixed(2)),
+    etfPercentOfEquities: Number(((etfValueILS / totalEquitiesILS) * 100).toFixed(1)),
+    etfPercentOfTotal: Number(((etfValueILS / netWorthILS) * 100).toFixed(1)),
+    activeStocksValueILS: Number(activeStocksValueILS.toFixed(2)),
+    activePercentOfEquities: Number(((activeStocksValueILS / totalEquitiesILS) * 100).toFixed(1)),
+    activePercentOfTotal: Number(((activeStocksValueILS / netWorthILS) * 100).toFixed(1)),
+    cashAndMoneyMarketILS: Number(cashAndMoneyMarketILS.toFixed(2)),
+    cashAndMoneyMarketPercentOfTotal: Number(((cashAndMoneyMarketILS / netWorthILS) * 100).toFixed(1)),
+    totalEquitiesILS: Number((etfValueILS + activeStocksValueILS).toFixed(2)),
+    totalNetWorthILS: Number(netWorthILS.toFixed(2)),
+    etfHoldings: openHoldingsForReview
+      .filter((h) => h.assetClass === 'etf')
+      .map((h) => ({
+        symbol: h.symbol,
+        name: h.name,
+        valueILS: h.currentValueILS,
+        weightOfEquities: Number(((h.currentValueILS / totalEquitiesILS) * 100).toFixed(1)),
+      })),
+    activeHoldings: openHoldingsForReview
+      .filter((h) => h.assetClass === 'stock')
+      .map((h) => ({
+        symbol: h.symbol,
+        name: h.name,
+        valueILS: h.currentValueILS,
+        weightOfEquities: Number(((h.currentValueILS / totalEquitiesILS) * 100).toFixed(1)),
+      })),
+  };
+
+  const yearEndReview: YearEndReviewData = {
+    reviewYear,
+    targetYear,
+    availableYears,
+    openHoldings: openHoldingsForReview,
+    coreSatellite,
+  };
+
   return {
     positions,
     tradingStats,
@@ -1781,6 +2019,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     cpiTaxShield,
     behavioralAudit,
     portfolioXray,
+    yearEndReview,
     moneyMarketLots: moneyMarketRows.map((l) => ({
       id: l.id,
       institution: l.institution,

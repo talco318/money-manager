@@ -18,6 +18,7 @@ import { DividendYocDashboard } from './DividendYocDashboard';
 import { CpiTaxShield } from './CpiTaxShield';
 import { BehavioralAudit } from './BehavioralAudit';
 import { PortfolioXray } from './PortfolioXray';
+import { YearEndReview } from './YearEndReview';
 import {
   Trophy,
   Target,
@@ -34,9 +35,11 @@ import {
   ShieldCheck,
   Brain,
   Layers,
+  ClipboardCheck,
 } from 'lucide-react';
 
 type Tab =
+  | 'year-end'
   | 'cpi-shield'
   | 'tax-loss'
   | 'portfolio-xray'
@@ -53,6 +56,7 @@ type Tab =
   | 'dividends';
 
 const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'year-end', label: 'ביקורת שנה והפקת לקחים', icon: ClipboardCheck },
   { id: 'tax-loss', label: 'קצירת הפסדים ומיטוב מס', icon: Scale },
   { id: 'cpi-shield', label: "קרנות כספיות ומדד (CPI)", icon: ShieldCheck },
   { id: 'portfolio-xray', label: 'רנטגן חפיפות ודמי ניהול', icon: Layers },
@@ -70,7 +74,7 @@ const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
 ];
 
 export function AnalyticsPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('tax-loss');
+  const [activeTab, setActiveTab] = useState<Tab>('year-end');
   const { dividends, isLoading: isAnalyticsLoading, refresh: refreshAnalytics } = useAnalytics();
   const { data: intelligence, isLoading: isIntelLoading, refresh: refreshIntel, error: intelError } = useIntelligence();
 
@@ -137,6 +141,16 @@ export function AnalyticsPage() {
       )}
 
       {/* Content Rendering */}
+      {activeTab === 'year-end' && intelligence?.yearEndReview && (
+        <YearEndReview
+          review={intelligence.yearEndReview}
+          positions={intelligence.positions}
+          taxHarvesting={intelligence.taxHarvesting}
+          behavioralAudit={intelligence.behavioralAudit}
+          onJumpToTaxTab={() => setActiveTab('tax-loss')}
+        />
+      )}
+
       {activeTab === 'cpi-shield' && intelligence && (
         <CpiTaxShield stats={intelligence.cpiTaxShield} isLoading={isIntelLoading} onDataChanged={refreshIntel} />
       )}
