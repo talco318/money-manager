@@ -361,6 +361,20 @@ function isCurrencyExchangeRow(rawType: string, name: string, rawSymbol: string)
 }
 
 /**
+ * Safely parse a numeric cell from Excel even if formatted as a string with thousands commas (e.g. "-1,205.41")
+ */
+function parseExcelNum(val: unknown): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/,/g, '').replace(/[₪$€\s]/g, '').trim();
+    if (!cleaned) return 0;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+/**
  * Check if transaction should be imported (filter out internal transactions)
  */
 function shouldImportTransaction(row: Record<string, unknown>): boolean {
@@ -378,7 +392,7 @@ function shouldImportTransaction(row: Record<string, unknown>): boolean {
 
   // Import actual Israeli Capital Gains Tax paid / refunded ("מס ששולם" / "זיכוי מס") as 'tax'
   // while skipping internal zero-cash tax accounting buckets ("מגן מס", "מס עתידי", "מס לשלם", "איפוס מגן מס")
-  const rawTotalILS = row.totalAmountILS ? Number(row.totalAmountILS) : 0;
+  const rawTotalILS = parseExcelNum(row.totalAmountILS);
   const isActualTaxCashFlow =
     (name.includes('מס ששולם') || name.includes('זיכוי מס') || rawType.includes('מס ששולם') || rawType.includes('זיכוי מס')) &&
     rawTotalILS !== 0;
@@ -438,7 +452,7 @@ function parseRow(row: Record<string, unknown>): TransactionInput | null {
   const rawSymbol = String(row.symbol || '').trim();
 
   // Handle actual Israeli Capital Gains Tax paid / refunded ("מס ששולם" < 0, "זיכוי מס" > 0)
-  const rawTaxILS = row.totalAmountILS ? Number(row.totalAmountILS) : 0;
+  const rawTaxILS = parseExcelNum(row.totalAmountILS);
   if (
     (rawName.includes('מס ששולם') || rawName.includes('זיכוי מס') || rawType.includes('מס ששולם') || rawType.includes('זיכוי מס')) &&
     rawTaxILS !== 0
@@ -455,7 +469,7 @@ function parseRow(row: Record<string, unknown>): TransactionInput | null {
       additionalFees: 0,
       totalAmountUSD: undefined,
       totalAmountILS: rawTaxILS,
-      cashBalance: row.cashBalance ? Number(row.cashBalance) : undefined,
+      cashBalance: row.cashBalance !== undefined && row.cashBalance !== '' ? parseExcelNum(row.cashBalance) : undefined,
       taxEstimate: -rawTaxILS, // positive for tax paid, negative for tax refund
       broker: 'Meitav',
       rawType,

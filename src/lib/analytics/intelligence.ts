@@ -107,6 +107,11 @@ export interface TaxLossCandidate {
   unrealizedLossILS: number;
   unrealizedLossPercent: number;
   potentialTaxSavingsILS: number;
+  estimatedRoundTripCommissionILS: number;
+  estimatedSpreadILS: number;
+  netBenefitAfterCostsILS: number;
+  isEconomicallyWorthwhile: boolean;
+  verdictLabel: string;
   replacementSuggestion: {
     symbol: string;
     name: string;
@@ -135,8 +140,22 @@ export interface TaxGainStepUpCandidate {
   futureTaxEliminatedILS: number;
 }
 
+export interface ConsolidationTip {
+  symbols: string[];
+  combinedShares: number;
+  combinedTaxShieldILS: number;
+  threeTradeCommissionILS: number;
+  fourTradeCommissionILS: number;
+  commissionSavedILS: number;
+  netBenefitILS: number;
+  summary: string;
+}
+
 export interface TaxHarvestingStats {
   candidates: TaxLossCandidate[];
+  worthwhileCandidatesCount: number;
+  totalNetBenefitAfterCostsILS: number;
+  consolidationTip: ConsolidationTip | null;
   gainStepUpCandidates: TaxGainStepUpCandidate[];
   remainingLossForStepUpILS: number;
   totalFutureTaxStepUpSavingsILS: number;
@@ -910,15 +929,15 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   // 6. Tax-Loss Harvesting Engine (Real Live Quotes + Real Meitav Tax Ledger)
   // ============================================
   const REPLACEMENT_PAIRS: Record<string, { symbol: string; name: string; reason: string }> = {
-    '1159250': { symbol: '1183441', name: 'אינ.חוץ S&P 500 (Invesco)', reason: 'מעקב אחר אותו מדד (S&P 500) של מנפיק שונה, ללא יציאה מהשוק וללא חשש עסקת מכירה רעיונית' },
-    '1183441': { symbol: '1159250', name: 'אשס.חוץ SPX 500 (iShares)', reason: 'מעבר לקרן סל מקבילה של iShares למעקב זהה אחר ה-S&P 500' },
-    '1159235': { symbol: '1159169', name: 'איישרס.ח MSCI EM', reason: 'חשיפה עולמית משלימה לשווקים מתעוררים' },
-    '1159169': { symbol: '1159235', name: 'איישרס.ח MSCI ACWI', reason: 'מעבר לחשיפה עולמית רחבה הכוללת שווקים מפותחים' },
-    '1238203': { symbol: '1148949', name: 'הראל סל ת"א בנקים', reason: 'שמירה על חשיפה לכלכלה הישראלית עם מיקוד בסקטור הבנקאות' },
-    'GOOG': { symbol: 'GOOGL', name: 'Alphabet Inc Class A', reason: 'מניות Class A של אלפבית (זכויות הצבעה) ללא שינוי בחשיפה לחברה' },
-    'GOOGL': { symbol: 'GOOG', name: 'Alphabet Inc Class C', reason: 'מניות Class C של אלפבית ללא שינוי בחשיפה לפעילות החברה' },
-    'QQQ': { symbol: 'QQQM', name: 'Invesco NASDAQ 100 ETF', reason: 'אותו מדד נאסד"ק 100 בדיוק בדמי ניהול נמוכים יותר (0.15% במקום 0.20%)' },
-    'NVDA': { symbol: 'SMH', name: 'VanEck Semiconductor ETF', reason: 'מעבר לתעודת סל סמיקונדקטור עם החזקה כבדה ב-Nvidia' },
+    '1159250': { symbol: '1183441', name: 'אינ.חוץ S&P 500 (Invesco)', reason: 'מעקב אחר אותו מדד (S&P 500) אצל מנפיק שונה — שומר על ההקצאה המדויקת ונקי משפטית מול סעיף 86' },
+    '1183441': { symbol: '1159250', name: 'אשס.חוץ SPX 500 (iShares)', reason: 'מעבר לקרן סל מקבילה של iShares על אותו מדד S&P 500 בדיוק' },
+    '1159235': { symbol: 'קרן מתחרה ACWI', name: 'קרן מחקה מתחרה על מדד מניות עולמי (ACWI / All-World)', reason: 'שמירה על אותו פיזור עולמי בדיוק אצל מנפיק מתחרה מבלי לשנות הקצאה' },
+    '1159169': { symbol: 'קרן מתחרה MSCI EM', name: 'קרן מחקה מתחרה על מדד שווקים מתעוררים (MSCI EM)', reason: 'שמירה על חשיפה זהה לשווקים מתעוררים בלבד (לא להחליף במדד עולמי כדי לא לשבור פיזור)' },
+    '1238203': { symbol: 'תכלית/קסם ת"א 125', name: 'קרן מחקה מתחרה על מדד ת"א 125', reason: 'שמירה על חשיפה רחבה למדד ת"א 125 אצל מנפיק מתחרה (לא לרכז בבנקים בלבד)' },
+    'GOOG': { symbol: 'GOOGL', name: 'Alphabet Inc Class A', reason: 'מניות Class A של אלפבית — חשיפה זהה לחברה (אם מוחזקת גם GOOGL, עדיף לאחד לסימול אחד ב-3 פעולות)' },
+    'GOOGL': { symbol: 'GOOG', name: 'Alphabet Inc Class C', reason: 'מניות Class C של אלפבית — חשיפה זהה לחברה (אם מוחזקת גם GOOG, עדיף לאחד לסימול אחד ב-3 פעולות)' },
+    'QQQ': { symbol: 'QQQM', name: 'Invesco NASDAQ 100 ETF', reason: 'אותו מדד נאסד"ק 100 בדיוק בדמי ניהול 0.15% במקום 0.18% (כדאי רק אם מגן המס עולה משמעותית על עמלת ההחלפה)' },
+    'NVDA': { symbol: 'SMH', name: 'VanEck Semiconductor ETF', reason: 'חשיפה רחבה יותר לסקטור השבבים (שים לב: מפחית ריכוזיות במניה בודדת)' },
     'JPM': { symbol: 'XLF', name: 'Financial Select Sector SPDR', reason: 'תעודת סל של סקטור הבנקאות והפיננסים בארה"ב' },
   };
 
@@ -1027,6 +1046,25 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
       totalUnrealizedLossILS += lossILS;
       const potentialTaxSavingsILS = lossILS * 0.25;
 
+      // Realistic Meitav Trade round-trip friction:
+      // US: $7 sell + $7 buy = $14 commission + ~0.10% bid-ask spread (min ₪4)
+      // TASE: max(₪4.65, 0.07%) * 2 commission + ~0.15% bid-ask spread (min ₪8)
+      const estimatedRoundTripCommissionILS = isUSD
+        ? 14 * usdIlsRate
+        : Math.max(4.65, currentValueILS * 0.0007) * 2;
+      const estimatedSpreadILS = isUSD
+        ? Math.max(4, currentValueILS * 0.001)
+        : Math.max(8, currentValueILS * 0.0015);
+      const netBenefitAfterCostsILS =
+        potentialTaxSavingsILS - estimatedRoundTripCommissionILS - estimatedSpreadILS;
+      const isEconomicallyWorthwhile = netBenefitAfterCostsILS > 15;
+      const verdictLabel =
+        netBenefitAfterCostsILS <= 0
+          ? 'לא משתלם (עמלות גבוהות ממגן המס)'
+          : netBenefitAfterCostsILS <= 40
+          ? 'גבולי מאוד אחרי עמלות ומרווח'
+          : 'משתלם מול החזר מס אמיתי';
+
       taxLossCandidates.push({
         symbol: h.symbol,
         name: h.name,
@@ -1039,6 +1077,11 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
         unrealizedLossILS: Number(recognizedTaxPnLILS.toFixed(2)),
         unrealizedLossPercent: Number(unrealizedPnLPercent.toFixed(2)),
         potentialTaxSavingsILS: Number(potentialTaxSavingsILS.toFixed(2)),
+        estimatedRoundTripCommissionILS: Number(estimatedRoundTripCommissionILS.toFixed(2)),
+        estimatedSpreadILS: Number(estimatedSpreadILS.toFixed(2)),
+        netBenefitAfterCostsILS: Number(netBenefitAfterCostsILS.toFixed(2)),
+        isEconomicallyWorthwhile,
+        verdictLabel,
         replacementSuggestion: REPLACEMENT_PAIRS[h.symbol] || null,
       });
     } else if (recognizedTaxPnLILS > 100 && h.quantity > 0) {
@@ -1056,8 +1099,41 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     }
   }
 
-  taxLossCandidates.sort((a, b) => a.unrealizedLossILS - b.unrealizedLossILS);
+  // Sort worthwhile candidates first, then by net benefit descending
+  taxLossCandidates.sort((a, b) => b.netBenefitAfterCostsILS - a.netBenefitAfterCostsILS);
   rawGainHoldings.sort((a, b) => b.unrealizedGainILS - a.unrealizedGainILS);
+
+  // Detect duplicate GOOG + GOOGL held simultaneously at a loss -> suggest 3-trade consolidation instead of 4-trade cross-swap
+  const googCand = taxLossCandidates.find((c) => c.symbol === 'GOOG');
+  const googlCand = taxLossCandidates.find((c) => c.symbol === 'GOOGL');
+  let consolidationTip: ConsolidationTip | null = null;
+  if (googCand && googlCand) {
+    const combinedShares = Number((googCand.quantity + googlCand.quantity).toFixed(2));
+    const combinedTaxShieldILS = googCand.potentialTaxSavingsILS + googlCand.potentialTaxSavingsILS;
+    const threeTradeCommissionILS = 21 * usdIlsRate; // Sell GOOG ($7) + Sell GOOGL ($7) + 1 unified buy ($7)
+    const fourTradeCommissionILS = 28 * usdIlsRate;
+    const commissionSavedILS = 7 * usdIlsRate;
+    const combinedSpreadILS = googCand.estimatedSpreadILS + googlCand.estimatedSpreadILS;
+    const netBenefitILS = combinedTaxShieldILS - threeTradeCommissionILS - combinedSpreadILS;
+
+    consolidationTip = {
+      symbols: ['GOOG', 'GOOGL'],
+      combinedShares,
+      combinedTaxShieldILS: Number(combinedTaxShieldILS.toFixed(2)),
+      threeTradeCommissionILS: Number(threeTradeCommissionILS.toFixed(2)),
+      fourTradeCommissionILS: Number(fourTradeCommissionILS.toFixed(2)),
+      commissionSavedILS: Number(commissionSavedILS.toFixed(2)),
+      netBenefitILS: Number(netBenefitILS.toFixed(2)),
+      summary: `אתה מחזיק גם GOOG (${googCand.quantity} יח') וגם GOOGL (${googlCand.quantity} יח'). במקום 4 פעולות החלפה צולבות ($28 ≈ ₪${Math.round(fourTradeCommissionILS)}), עדיף למכור את שתיהן ולקנות פוזיציה אחת מאוחדת של ${combinedShares} מניות בסימול אחד (3 פעולות = $21 ≈ ₪${Math.round(threeTradeCommissionILS)}) — חוסך $7 (₪${Math.round(commissionSavedILS)}) ומנקה את הכפילות בתיק.`,
+    };
+  }
+
+  const worthwhileCandidates = taxLossCandidates.filter((c) => c.isEconomicallyWorthwhile);
+  const worthwhileCandidatesCount = worthwhileCandidates.length;
+  const totalNetBenefitAfterCostsILS = worthwhileCandidates.reduce(
+    (s, c) => s + Math.max(0, c.netBenefitAfterCostsILS),
+    0
+  );
 
   const totalPotentialTaxSavingsILS = totalUnrealizedLossILS * 0.25;
   const currentYearNetTaxableILS = Math.max(0, currentYearRealizedGainILS);
@@ -1066,15 +1142,14 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
     : currentYearNetTaxableILS * 0.25;
   const estimatedRefundILS = Math.min(totalPotentialTaxSavingsILS, reclaimableCapILS);
 
-  // Israeli Tax-Gain Step-Up Pairing:
-  // Any unrealized loss left after offsetting YTD tax paid (or full unrealized loss if no YTD tax paid)
-  // can be paired with selling a profitable holding simultaneously & buying both back the next trading day (no Wash Sale in Israel!)
+  // Israeli Cost-Basis Shift (Step-Up):
+  // ONLY relevant when there is genuine EXCESS harvestable loss beyond YTD tax already paid!
+  // Note: Selling a loser & rebuying + selling a winner & rebuying has ₪0 net lifetime tax impact (before commissions).
   const lossNeededForYtdRefundILS = reclaimableCapILS * 4;
   const remainingLossForStepUpILS = Math.max(0, totalUnrealizedLossILS - lossNeededForYtdRefundILS);
-  const pairingBudgetILS = remainingLossForStepUpILS > 100 ? remainingLossForStepUpILS : totalUnrealizedLossILS;
 
   const gainStepUpCandidates: TaxGainStepUpCandidate[] = [];
-  let budgetLeft = pairingBudgetILS;
+  let budgetLeft = remainingLossForStepUpILS > 500 ? remainingLossForStepUpILS : 0;
   for (const g of rawGainHoldings) {
     if (budgetLeft <= 50 || g.gainPerShareILS <= 0) continue;
     const rawShares = budgetLeft / g.gainPerShareILS;
@@ -1108,7 +1183,7 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
   );
 
   const israeliTaxRulesNote =
-    'בישראל (בשונה מארה״ב) אין חוק Wash Sale של 30 יום: ניתן למכור נייר מופסד לקיבוע מגן מס, ובמקביל למכור נייר מורווח באותו סכום רווח כדי לאפס את חבות המס העתידית (Step-Up לעלות הרכישה) — ולקנות מחדש כבר ביום המסחר הבא. מומלץ לבצע לפחות 2–3 ימי עסקים לפני ה-31 בדצמבר (סליקת T+1/T+2).';
+    'חשוב להבין את המתמטיקה: מכירת הפסד וקנייתו מחדש יחד עם מכירת רווח וקנייתו מחדש (Step-Up) אינה יוצרת "כסף חינם" — השפעת המס המצטברת לאורך החיים היא ₪0 (ועולה עמלות ומרווח). Step-Up הגיוני רק אם ממילא יוצאים מהנייר המפסיד, שילמת השנה ₪0 מס, ואינך רוצה להגיש דוח שנתי להעברת ההפסד לשנה הבאה. בנוסף, אף שאין בישראל חוק Wash Sale פורמלי, סעיף 86 (עסקה מלאכותית) חל — לכן מעבר לקרן מתחרה על אותו מדד או איחוד GOOG/GOOGL נקי יותר משפטית. סדר קיזוז: הפסד חו"ל מתקזז קודם מול רווחי/דיבידנדי חו"ל ורק אז מול ישראל.';
 
   let harvestOpportunityScore: 'high' | 'medium' | 'low' | 'none' = 'none';
   let actionableSummary = 'לא נמצאו פוזיציות בהפסד משמעותי לקצירת מס כרגע.';
@@ -1135,6 +1210,9 @@ export async function getPortfolioIntelligence(): Promise<IntelligenceResult> {
 
   const taxHarvesting: TaxHarvestingStats = {
     candidates: taxLossCandidates,
+    worthwhileCandidatesCount,
+    totalNetBenefitAfterCostsILS: Number(totalNetBenefitAfterCostsILS.toFixed(2)),
+    consolidationTip,
     gainStepUpCandidates,
     remainingLossForStepUpILS: Number(remainingLossForStepUpILS.toFixed(2)),
     totalFutureTaxStepUpSavingsILS: Number(totalFutureTaxStepUpSavingsILS.toFixed(2)),

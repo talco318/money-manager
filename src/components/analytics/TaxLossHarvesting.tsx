@@ -34,19 +34,19 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Overview Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Potential Tax Savings */}
+        {/* Card 1: Potential Net Tax Savings After Fees */}
         <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/30">
           <div className="flex items-center justify-between text-emerald-500 mb-2">
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
-              חיסכון מס פוטנציאלי
+              תועלת מס נטו (אחרי עמלות ומרווח)
             </span>
             <Scale className="w-5 h-5 text-emerald-500" />
           </div>
           <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            {formatILS(stats.totalPotentialTaxSavingsILS)}
+            {formatILS(stats.totalNetBenefitAfterCostsILS ?? stats.totalPotentialTaxSavingsILS)}
           </p>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-            25% מס רווחי הון לקיזוז
+            מגן ברוטו: {formatILS(stats.totalPotentialTaxSavingsILS)} ({stats.worthwhileCandidatesCount ?? stats.candidates.length} פוזיציות משתלמות)
           </p>
         </div>
 
@@ -133,6 +133,26 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
         </div>
       </div>
 
+      {/* Duplicate GOOG/GOOGL Consolidation Banner */}
+      {stats.consolidationTip && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-l from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/30 flex items-start gap-3.5">
+          <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h4 className="text-sm font-black text-blue-950 dark:text-blue-200 flex flex-wrap items-center gap-2">
+              זוהתה כפילות ({stats.consolidationTip.symbols.join(' + ')}) — מומלץ איחוד ב-3 פעולות במקום 4!
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500 text-white font-bold">
+                נטו משוער: +{formatILS(stats.consolidationTip.netBenefitILS)}
+              </span>
+            </h4>
+            <p className="text-xs text-blue-900/90 dark:text-blue-200/90 leading-relaxed">
+              {stats.consolidationTip.summary}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Candidates Table */}
       <div className="bg-white dark:bg-gray-800/80 rounded-2xl border border-gray-100 dark:border-gray-700/60 overflow-hidden shadow-xs">
         <div className="p-4 sm:p-5 border-b border-gray-100 dark:border-gray-700/60 flex items-center justify-between">
@@ -151,16 +171,37 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
 
         {hasCandidates ? (
           <div className="divide-y divide-gray-100 dark:divide-gray-700/50">
-            {stats.candidates.map((c) => (
-              <div key={c.symbol} className="p-4 sm:p-5 space-y-3 hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors">
+            {stats.candidates.map((c) => {
+              const totalCostEst = (c.estimatedRoundTripCommissionILS || 0) + (c.estimatedSpreadILS || 0);
+              const isWorthwhile = c.isEconomicallyWorthwhile ?? true;
+              return (
+              <div
+                key={c.symbol}
+                className={`p-4 sm:p-5 space-y-3 transition-colors ${
+                  isWorthwhile
+                    ? 'hover:bg-gray-50/50 dark:hover:bg-gray-800/40'
+                    : 'bg-gray-50/60 dark:bg-gray-900/30 opacity-75'
+                }`}
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-black text-gray-900 dark:text-white text-base">
                         {c.symbol}
                       </span>
                       <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
                         • {c.name}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          !isWorthwhile
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                            : (c.netBenefitAfterCostsILS || 0) <= 40
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                        }`}
+                      >
+                        {c.verdictLabel || (isWorthwhile ? 'משתלם' : 'לא משתלם')}
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -168,32 +209,58 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-4 sm:text-left self-end sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-3 sm:text-left self-end sm:self-auto">
                     <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">הפסד צבור</p>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400">הפסד מס מוכר</p>
                       <p className="font-bold text-rose-600 dark:text-rose-400 text-sm">
                         {formatILS(c.unrealizedLossILS)} ({c.unrealizedLossPercent.toFixed(1)}%)
                       </p>
                     </div>
 
-                    <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/20 px-3 py-1.5 rounded-xl text-left">
-                      <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
-                        מגן מס שייווצר
+                    <div>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400">מגן ברוטו / עמלות+מרווח</p>
+                      <p className="font-bold text-gray-700 dark:text-gray-300 text-xs">
+                        {formatILS(c.potentialTaxSavingsILS)} / -{formatILS(totalCostEst)}
                       </p>
-                      <p className="font-black text-emerald-700 dark:text-emerald-300 text-sm">
-                        +{formatILS(c.potentialTaxSavingsILS)}
+                    </div>
+
+                    <div
+                      className={`px-3 py-1.5 rounded-xl text-left border ${
+                        isWorthwhile
+                          ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/20'
+                          : 'bg-rose-50 dark:bg-rose-950/30 border-rose-500/20'
+                      }`}
+                    >
+                      <p
+                        className={`text-[10px] font-bold ${
+                          isWorthwhile
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        נטו אחרי עמלות
+                      </p>
+                      <p
+                        className={`font-black text-sm ${
+                          isWorthwhile
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {(c.netBenefitAfterCostsILS || 0) >= 0 ? '+' : ''}
+                        {formatILS(c.netBenefitAfterCostsILS ?? c.potentialTaxSavingsILS)}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Replacement Recommendation */}
-                {c.replacementSuggestion && (
+                {/* Replacement Recommendation (only show if economically worthwhile) */}
+                {isWorthwhile && c.replacementSuggestion && (
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-900/60 border border-slate-200 dark:border-gray-700 flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300">
                     <ArrowRightLeft className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-bold text-gray-900 dark:text-white">
-                        החלפה מומלצת לשמירה על חשיפת השוק:
+                        חלופה מקבילה על אותו מדד/נכס:
                       </span>{' '}
                       מעבר ל-<strong>{c.replacementSuggestion.name} ({c.replacementSuggestion.symbol})</strong>.
                       <p className="text-gray-500 dark:text-gray-400 mt-0.5">
@@ -203,7 +270,8 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="p-8 text-center space-y-2">
@@ -229,35 +297,35 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
         )}
       </div>
 
-      {/* Israeli Tax-Gain Step-Up Pairing (Sell Loss + Sell Gain Simultaneously & Buy Back Next Day) */}
+      {/* Israeli Tax-Gain Step-Up Pairing (Cost-Basis Shift / Deferral — only when excess loss exists) */}
       <div className="bg-white dark:bg-gray-800/80 rounded-2xl border border-indigo-200/70 dark:border-indigo-800/50 overflow-hidden shadow-xs">
         <div className="p-4 sm:p-5 border-b border-indigo-100 dark:border-indigo-900/40 bg-gradient-to-l from-indigo-50/70 via-white to-white dark:from-indigo-950/30 dark:via-gray-800/80 dark:to-gray-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="font-bold text-gray-900 dark:text-white text-base flex items-center gap-2">
               <RefreshCw className="w-4 h-4 text-indigo-500" />
-              זיווג קיזוז ישראלי — איפוס מס עתידי (Tax-Gain Step-Up)
+              הזזת בסיס עלות / דחיית מס (Cost-Basis Step-Up)
             </h3>
             <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
-              מכירת מניה בהפסד במקביל למכירת חלק מנייר ברווח באותו סכום — וקנייה מחדש ביום המסחר הבא (ללא חוק Wash Sale בישראל)
+              רלוונטי רק אם נותר עודף הפסד מעבר למס שכבר שולם השנה — וברצונך להשתמש בו בלי להגיש דוח שנתי
             </p>
           </div>
           {stats.totalFutureTaxStepUpSavingsILS > 0 && (
             <span className="text-xs font-black px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 self-start sm:self-auto">
-              איפוס מס עתידי: עד {formatILS(stats.totalFutureTaxStepUpSavingsILS)}
+              דחיית מס (בסיס עלות): {formatILS(stats.totalFutureTaxStepUpSavingsILS)}
             </span>
           )}
         </div>
 
         <div className="p-4 sm:p-5 space-y-4">
-          <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/60 dark:border-indigo-800/40 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 text-xs text-amber-950 dark:text-amber-200 leading-relaxed flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>{stats.israeliTaxRulesNote}</span>
           </div>
 
           {stats.gainStepUpCandidates && stats.gainStepUpCandidates.length > 0 && hasCandidates ? (
             <div className="space-y-2.5">
               <p className="text-xs font-bold text-gray-700 dark:text-gray-300">
-                הצעות לזיווג מול מגן המס ({formatILS(stats.totalUnrealizedLossILS)} הפסד צבור זמין):
+                עודף הפסד לא מנוצל מעבר למס ששולם השנה: {formatILS(stats.remainingLossForStepUpILS)} (שים לב לעלות העמלות לפני ביצוע):
               </p>
               <div className="divide-y divide-gray-100 dark:divide-gray-700/50 border border-gray-100 dark:border-gray-700/60 rounded-xl overflow-hidden">
                 {stats.gainStepUpCandidates.map((g) => (
@@ -283,7 +351,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                     <div className="flex flex-wrap items-center gap-2.5 sm:text-left">
                       <div className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40">
                         <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
-                          כמות מומלצת למכירה וקנייה מחדש
+                          כמות מומלצת לזיווג עודף הפסד
                         </p>
                         <p className="text-sm font-black text-blue-900 dark:text-blue-200">
                           {g.suggestedSharesToSell.toLocaleString()} יחידות
@@ -291,10 +359,10 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                       </div>
                       <div className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40">
                         <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                          מס עתידי שמתאפס (Step-Up)
+                          העלאת בסיס עלות (דחיית מס)
                         </p>
                         <p className="text-sm font-black text-indigo-700 dark:text-indigo-300">
-                          +{formatILS(g.futureTaxEliminatedILS)}
+                          {formatILS(g.futureTaxEliminatedILS)}
                         </p>
                       </div>
                     </div>
@@ -303,11 +371,14 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
               </div>
             </div>
           ) : (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {hasCandidates
-                ? 'אין כרגע פוזיציות ברווח משמעותי לזיווג מול ההפסדים.'
-                : 'כרגע אין פוזיציות בהפסד לייצור מגן מס לזיווג.'}
-            </p>
+            <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>
+                {hasCandidates
+                  ? 'אין צורך ב-Step-Up — המס שכבר שילמת השנה מכסה את ההפסדים במזומן, ואין סיבה למכור מניות ברווח ולשלם עליהן עמלות מיותרות.'
+                  : 'כרגע אין פוזיציות בהפסד לייצור מגן מס לזיווג.'}
+              </span>
+            </div>
           )}
         </div>
       </div>

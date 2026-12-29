@@ -759,15 +759,15 @@ export function YearEndReview({
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-900/50">
-            <p className="text-[11px] text-gray-500">מגן מס (25%)</p>
+            <p className="text-[11px] text-gray-500">תועלת נטו (אחרי עמלות)</p>
             <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
-              {formatILS(taxHarvesting.totalPotentialTaxSavingsILS)}
+              {formatILS(taxHarvesting.totalNetBenefitAfterCostsILS ?? taxHarvesting.totalPotentialTaxSavingsILS)}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-900/50">
-            <p className="text-[11px] text-gray-500">איפוס מס עתידי (Step-Up)</p>
+            <p className="text-[11px] text-gray-500">החזר מס משוער במזומן</p>
             <p className="text-lg font-black text-indigo-600 dark:text-indigo-400">
-              {formatILS(taxHarvesting.totalFutureTaxStepUpSavingsILS)}
+              {formatILS(taxHarvesting.estimatedRefundILS)}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-900/50">
