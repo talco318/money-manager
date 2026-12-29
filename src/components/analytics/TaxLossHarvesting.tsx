@@ -200,24 +200,42 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
       </div>
 
       {/* Duplicate GOOG/GOOGL Consolidation Banner */}
-      {stats.consolidationTip && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-l from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/30 flex items-start gap-3.5">
-          <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-            <Sparkles className="w-5 h-5" />
+      {stats.consolidationTip && (() => {
+        const tip = stats.consolidationTip;
+        const consolidatedCosts = tip.combinedTaxShieldILS - tip.netBenefitILS;
+        const cappedNet = Math.min(tip.combinedTaxShieldILS, taxPaidCap) - consolidatedCosts;
+        const effectiveConsolidationNet = filingAnnualReturn ? tip.netBenefitILS : cappedNet;
+        const isNetPositive = effectiveConsolidationNet > 0;
+        return (
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-l from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/30 flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-sm font-black text-blue-950 dark:text-blue-200 flex flex-wrap items-center gap-2">
+                זוהתה כפילות ({tip.symbols.join(' + ')}) — איחוד ב-3 פעולות במקום 4
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded-full text-white font-bold ${
+                    isNetPositive ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                >
+                  {filingAnnualReturn ? 'נטו (כולל העברה): ' : 'נטו השנה: '}
+                  {effectiveConsolidationNet > 0 ? '+' : ''}
+                  {formatILS(effectiveConsolidationNet)}
+                </span>
+              </h4>
+              <p className="text-xs text-blue-900/90 dark:text-blue-200/90 leading-relaxed">
+                {tip.summary}
+                {!filingAnnualReturn && !isNetPositive && (
+                  <span className="block mt-1 font-semibold text-amber-800 dark:text-amber-300">
+                    שים לב: ללא הגשת דוח שנתי ההחזר מוגבל למס ששולם השנה ({formatILS(taxPaidCap)}) — לכן המהלך משתלם רק אם ממילא רצית לנקות את הכפילות (החזר המס מכסה את רוב עמלות האיחוד).
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h4 className="text-sm font-black text-blue-950 dark:text-blue-200 flex flex-wrap items-center gap-2">
-              זוהתה כפילות ({stats.consolidationTip.symbols.join(' + ')}) — מומלץ איחוד ב-3 פעולות במקום 4!
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500 text-white font-bold">
-                נטו משוער: +{formatILS(stats.consolidationTip.netBenefitILS)}
-              </span>
-            </h4>
-            <p className="text-xs text-blue-900/90 dark:text-blue-200/90 leading-relaxed">
-              {stats.consolidationTip.summary}
-            </p>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Candidates Table */}
       <div className="bg-white dark:bg-gray-800/80 rounded-2xl border border-gray-100 dark:border-gray-700/60 overflow-hidden shadow-xs">
@@ -316,7 +334,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                             : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {filingAnnualReturn ? 'נטו אחרי עמלות' : 'החזר נטו השנה'}
+                        {filingAnnualReturn ? 'נטו אחרי עמלות' : 'החזר נטו השנה (בנפרד)'}
                       </p>
                       <p
                         className={`font-black text-sm ${
