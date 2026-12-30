@@ -40,13 +40,44 @@ function base64ToBuffer(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-// Helper: SHA-256 hash
-async function hashPin(pin: string): Promise<string> {
+// Helper: legacy SHA-256 hash (for migrating existing stored hashes)
+async function legacyHashPin(pin: string): Promise<string> {
   const enc = new TextEncoder();
   const data = enc.encode(`mm_salt_2026_${pin}`);
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   return bufferToBase64(hashBuffer);
 }
+
+// Helper: PBKDF2-SHA256 key derivation (100,000 iterations + per-device random salt)
+async function derivePinHash(pin: string, saltBytes: Uint8Array): Promise<string> {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(pin),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes as BufferSource,
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2:${bufferToBase64(saltBytes.buffer as ArrayBuffer)}:${bufferToBase64(derivedBits)}`;
+}
+
+async function hashPin(pin: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return derivePinHash(pin, salt);
+}
+
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 30_000;
 
 export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const [isBiometricSupported, setIsBiometricSupported] = useState(false);
@@ -238,15 +269,48 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     setHasPin(false);
   };
 
-  // Authenticate with PIN
+  const failedAttemptsRef = useRef(0);
+  const lockoutUntilRef = useRef(0);
+
+  // Authenticate with PIN (supports PBKDF2 + migrates legacy SHA-256, with brute-force cooldown)
   const authenticateWithPin = async (enteredPin: string): Promise<boolean> => {
+    const now = Date.now();
+    if (now < lockoutUntilRef.current) {
+      return false;
+    }
+
     const storedHash = localStorage.getItem('mm_pin_hash');
     if (!storedHash) return false;
 
-    const enteredHash = await hashPin(enteredPin);
-    if (enteredHash === storedHash) {
+    let isMatch = false;
+    if (storedHash.startsWith('pbkdf2:')) {
+      const parts = storedHash.split(':');
+      if (parts.length === 3) {
+        const saltBytes = new Uint8Array(base64ToBuffer(parts[1]));
+        const derived = await derivePinHash(enteredPin, saltBytes);
+        isMatch = derived === storedHash;
+      }
+    } else {
+      const legacy = await legacyHashPin(enteredPin);
+      if (legacy === storedHash) {
+        isMatch = true;
+        // Transparently upgrade legacy SHA-256 hash to PBKDF2
+        const upgraded = await hashPin(enteredPin);
+        localStorage.setItem('mm_pin_hash', upgraded);
+      }
+    }
+
+    if (isMatch) {
+      failedAttemptsRef.current = 0;
+      lockoutUntilRef.current = 0;
       setIsLocked(false);
       return true;
+    }
+
+    failedAttemptsRef.current += 1;
+    if (failedAttemptsRef.current >= MAX_PIN_ATTEMPTS) {
+      lockoutUntilRef.current = Date.now() + PIN_LOCKOUT_MS;
+      failedAttemptsRef.current = 0;
     }
     return false;
   };

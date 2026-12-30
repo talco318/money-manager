@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireApiAuth } from '@/lib/auth';
 
 /**
  * GET /api/alerts - Get all alerts
  */
 export async function GET() {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const alerts = await prisma.alert.findMany({
       orderBy: [
@@ -30,6 +34,9 @@ export async function GET() {
  * POST /api/alerts - Create a new alert
  */
 export async function POST(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const { symbol, name, type, targetPrice, percentChange } = body;
@@ -91,6 +98,9 @@ export async function POST(request: Request) {
  * PATCH /api/alerts - Update an alert (toggle active, update values)
  */
 export async function PATCH(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const { id, isActive, targetPrice, percentChange, triggeredAt } = body;
@@ -144,6 +154,9 @@ export async function PATCH(request: Request) {
  * DELETE /api/alerts - Delete an alert
  */
 export async function DELETE(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

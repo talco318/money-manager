@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireApiAuth } from '@/lib/auth';
 
 export const DEFAULT_SECURITY_CHECKS = [
   {
@@ -31,6 +32,9 @@ export const DEFAULT_SECURITY_CHECKS = [
 
 // GET /api/year-end-review
 export async function GET(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
     const targetYear = Number(searchParams.get('targetYear') || new Date().getFullYear() + 1);
@@ -72,6 +76,9 @@ export async function GET(request: NextRequest) {
 
 // POST /api/year-end-review
 export async function POST(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const action = String(body.action || '');

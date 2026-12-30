@@ -1,4 +1,4 @@
-const CACHE_NAME = 'money-manager-v3';
+const CACHE_NAME = 'money-manager-v4';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icon-192.png',
@@ -8,6 +8,8 @@ const STATIC_ASSETS = [
   '/apple-touch-icon.png',
   '/icon.svg',
 ];
+
+const STATIC_CACHEABLE_PREFIXES = ['/_next/static/', '/icon', '/apple-touch-icon', '/manifest'];
 
 // Install event - precache core shell assets & skip waiting
 self.addEventListener('install', (event) => {
@@ -36,16 +38,20 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch event - network-first with graceful offline fallback
+// Fetch event - cache ONLY immutable static assets, NEVER authenticated HTML/API responses
 self.addEventListener('fetch', (event) => {
-  // Only handle GET requests for http/https
   if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
     return;
   }
 
-  // Never cache API, auth, login, or Next data routes in service worker to avoid stale financial/auth state
+  // Never cache navigation HTML documents or API/auth/data responses
+  if (event.request.mode === 'navigate') {
+    return;
+  }
+
   const url = new URL(event.request.url);
   if (
+    url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/_next/data/') ||
     url.pathname.startsWith('/login')
@@ -53,10 +59,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isStaticAsset = STATIC_CACHEABLE_PREFIXES.some((prefix) =>
+    url.pathname.startsWith(prefix)
+  );
+  if (!isStaticAsset) {
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        // Only cache static non-redirected 200 assets (not redirected auth pages)
         if (
           response &&
           response.status === 200 &&

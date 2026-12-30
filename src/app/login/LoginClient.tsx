@@ -23,9 +23,18 @@ export default function LoginClient({ callbackUrl, error: errorParam }: LoginCli
     setIsLoading(true);
     setError('');
     
+    const safeCallback =
+      callbackUrl &&
+      callbackUrl.startsWith('/') &&
+      !callbackUrl.startsWith('//') &&
+      !callbackUrl.startsWith('/\\') &&
+      !callbackUrl.startsWith('/login')
+        ? callbackUrl
+        : '/';
+
     try {
       await signIn('google', { 
-        callbackUrl: callbackUrl || '/',
+        callbackUrl: safeCallback,
         redirect: true 
       });
     } catch {

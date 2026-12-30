@@ -1,4 +1,6 @@
 import type { NextAuthOptions } from 'next-auth';
+import { getServerSession } from 'next-auth';
+import { NextResponse } from 'next/server';
 import GoogleProvider from 'next-auth/providers/google';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import prisma from '@/lib/prisma';
@@ -15,9 +17,24 @@ declare module 'next-auth' {
   }
 }
 
-// Allowed email addresses (can be configured via env variable)
-const ALLOWED_EMAILS =
-  process.env.ALLOWED_EMAILS?.split(',').map(e => e.trim().toLowerCase()) || [];
+// Allowed email addresses (configured via env variable)
+const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS || '')
+  .split(',')
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+export function isEmailAllowed(email?: string | null): boolean {
+  if (ALLOWED_EMAILS.length === 0) {
+    // Fail closed in production if ALLOWED_EMAILS is not configured
+    if (process.env.NODE_ENV === 'production') {
+      console.error('SECURITY: ALLOWED_EMAILS is not configured in production — denying access.');
+      return false;
+    }
+    return true;
+  }
+  const normalized = email?.toLowerCase();
+  return Boolean(normalized && ALLOWED_EMAILS.includes(normalized));
+}
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -33,14 +50,10 @@ export const authOptions: NextAuthOptions = {
   },
   callbacks: {
     async signIn({ user }) {
-      if (ALLOWED_EMAILS.length === 0) {
+      if (isEmailAllowed(user.email)) {
         return true;
       }
-      const userEmail = user.email?.toLowerCase();
-      if (userEmail && ALLOWED_EMAILS.includes(userEmail)) {
-        return true;
-      }
-      console.log(`Access denied for email: ${user.email}`);
+      console.warn(`Access denied for email: ${user.email || 'unknown'}`);
       return false;
     },
     async jwt({ token, user }) {
@@ -65,4 +78,25 @@ export const authOptions: NextAuthOptions = {
     process.env.NEXTAUTH_SECRET ||
     (process.env.NODE_ENV !== 'production' ? 'dev-only-insecure-nextauth-secret' : undefined),
 };
+
+/**
+ * Defense-in-depth server-side auth guard for API route handlers.
+ * Returns null if authorized, or a 401/403 NextResponse if unauthorized.
+ */
+export async function requireApiAuth(): Promise<NextResponse | null> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    return NextResponse.json(
+      { success: false, error: 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+  if (!isEmailAllowed(session.user.email)) {
+    return NextResponse.json(
+      { success: false, error: 'Forbidden' },
+      { status: 403 }
+    );
+  }
+  return null;
+}
 

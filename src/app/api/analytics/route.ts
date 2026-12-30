@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getPortfolioIntelligence } from '@/lib/analytics/intelligence';
+import { requireApiAuth } from '@/lib/auth';
 
 interface DividendBySymbol {
   symbol: string;
@@ -29,6 +30,9 @@ interface CommissionByMonth {
  * - year: filter by year (optional)
  */
 export async function GET(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get('type') || 'all';

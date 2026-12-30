@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { syncHoldings, getPortfolioStats, calculateCashBalance, isExpiredOptionSecurity } from '@/lib/holdings';
 import { US_SECURITY_IDS } from '@/lib/excel/meitavParser';
+import { requireApiAuth } from '@/lib/auth';
 
 // Ensure DB repair + deduplication + FIFO sync runs automatically at least once per server instance
 let initialSyncCompleted = false;
 
 // GET - Fetch all holdings with optional recalculation
 export async function GET(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const searchParams = request.nextUrl.searchParams;
     const refresh = searchParams.get('refresh') === 'true';
@@ -67,6 +71,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Force recalculate all holdings
 export async function POST() {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     await syncHoldings();
 

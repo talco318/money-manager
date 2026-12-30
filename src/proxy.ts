@@ -31,13 +31,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Allow static file extensions
-  if (staticExtensions.some(ext => pathname.endsWith(ext))) {
+  // Allow static file extensions ONLY for non-API routes
+  if (!pathname.startsWith('/api/') && staticExtensions.some(ext => pathname.endsWith(ext))) {
     return NextResponse.next();
   }
 
-  // Allow ALL auth API routes
-  if (pathname.startsWith('/api/auth')) {
+  // Allow NextAuth API routes only (not legacy /api/auth root)
+  if (pathname.startsWith('/api/auth/')) {
     return NextResponse.next();
   }
 
@@ -46,7 +46,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const secret = process.env.NEXTAUTH_SECRET || 'a-very-secure-secret-for-money-manager-2026';
+  const secret =
+    process.env.NEXTAUTH_SECRET ||
+    (process.env.NODE_ENV !== 'production' ? 'dev-only-insecure-nextauth-secret' : '');
+
+  if (!secret) {
+    console.error('SECURITY: NEXTAUTH_SECRET is not set in production.');
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Server authentication misconfigured' }, { status: 500 });
+    }
+    return NextResponse.redirect(new URL('/login?error=Configuration', request.url));
+  }
 
   // Custom decode function to resolve NextAuth v4 Vercel salt bug where secureCookie salt is not passed to decode
   const customDecode = async (params: { token?: string; secret: string | Buffer }) => {
@@ -58,20 +68,14 @@ export async function proxy(request: NextRequest) {
     );
   };
 
-  // Check for NextAuth session token
+  // Cryptographically verify NextAuth JWT session token (never trust raw cookie presence)
   const token = await getToken({ 
     req: request, 
     secret,
     decode: customDecode,
   });
 
-  const hasSessionCookie = 
-    request.cookies.has('__Secure-next-auth.session-token') ||
-    request.cookies.has('next-auth.session-token') ||
-    request.cookies.has('__Secure-next-auth.session-token.0') ||
-    request.cookies.has('next-auth.session-token.0');
-
-  if (!token && !hasSessionCookie) {
+  if (!token) {
     // For API routes, return 401
     if (pathname.startsWith('/api/')) {
       return NextResponse.json(
@@ -84,6 +88,24 @@ export async function proxy(request: NextRequest) {
     const signInUrl = new URL('/login', request.url);
     signInUrl.searchParams.set('callbackUrl', pathname);
     return NextResponse.redirect(signInUrl);
+  }
+
+  // Re-validate ALLOWED_EMAILS on every request so revoked emails cannot use cached 30-day JWTs
+  const allowedEmails = (process.env.ALLOWED_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const tokenEmail = typeof token.email === 'string' ? token.email.toLowerCase() : '';
+  const isAllowed =
+    allowedEmails.length === 0
+      ? process.env.NODE_ENV !== 'production'
+      : Boolean(tokenEmail && allowedEmails.includes(tokenEmail));
+
+  if (!isAllowed) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    return NextResponse.redirect(new URL('/login?error=AccessDenied', request.url));
   }
 
   return NextResponse.next();

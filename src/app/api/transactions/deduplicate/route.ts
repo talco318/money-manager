@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { deduplicateTransactions, syncHoldings } from '@/lib/holdings';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function POST() {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const result = await deduplicateTransactions();
     await syncHoldings();
@@ -18,9 +22,5 @@ export async function POST() {
       { status: 500 }
     );
   }
-}
-
-export async function GET() {
-  return POST();
 }
 

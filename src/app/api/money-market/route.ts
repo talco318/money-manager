@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireApiAuth } from '@/lib/auth';
 
 // GET - List all manual/external money market lots
 export async function GET() {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const lots = await prisma.moneyMarketLot.findMany({
       orderBy: { buyDate: 'asc' },
@@ -16,6 +20,9 @@ export async function GET() {
 
 // POST - Add a new money market fund lot (e.g. Discount Bank)
 export async function POST(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const {
@@ -71,6 +78,9 @@ export async function POST(request: NextRequest) {
 
 // PATCH - Update an existing money market lot (e.g. update current value)
 export async function PATCH(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const { id, currentValueILS, investedAmountILS, buyDate, managementFeePct, includeInNetWorth } = body;
@@ -99,6 +109,9 @@ export async function PATCH(request: NextRequest) {
 
 // DELETE - Remove a money market lot
 export async function DELETE(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

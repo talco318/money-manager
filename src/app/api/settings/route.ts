@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireApiAuth } from '@/lib/auth';
 
 /**
  * GET /api/settings - Get current settings
  */
 export async function GET() {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     // Get or create default settings
     let settings = await prisma.settings.findUnique({
@@ -40,6 +44,9 @@ export async function GET() {
  * PATCH /api/settings - Update settings
  */
 export async function PATCH(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const { defaultBroker, currencyDisplay, refreshInterval, notificationsEnabled } = body;
@@ -93,6 +100,9 @@ export async function PATCH(request: Request) {
  * DELETE /api/settings/data - Delete all data (dangerous!)
  */
 export async function DELETE(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
     const confirm = searchParams.get('confirm');

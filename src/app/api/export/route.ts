@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireApiAuth } from '@/lib/auth';
 
 /**
  * GET /api/export - Export all data as JSON
  */
 export async function GET() {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const [transactions, holdings, alerts, dividends, settings] = await Promise.all([
       prisma.transaction.findMany({ orderBy: { date: 'desc' } }),
@@ -36,6 +40,7 @@ export async function GET() {
       headers: {
         'Content-Type': 'application/json',
         'Content-Disposition': `attachment; filename="portfolio-export-${new Date().toISOString().split('T')[0]}.json"`,
+        'Cache-Control': 'private, no-store',
       },
     });
   } catch (error) {

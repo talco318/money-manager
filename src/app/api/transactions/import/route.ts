@@ -3,9 +3,15 @@ import { parseExcelFile, createTransactionHash } from '@/lib/excel';
 import prisma from '@/lib/prisma';
 import { syncHoldings, deduplicateTransactions, repairLegacyTransactions } from '@/lib/holdings';
 import { resolveForeignTickerByName } from '@/lib/market';
+import { requireApiAuth } from '@/lib/auth';
 import { TransactionInput } from '@/types';
 
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
 export async function POST(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     // Get the file from the form data
     const formData = await request.formData();
@@ -15,6 +21,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'לא נבחר קובץ' },
         { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return NextResponse.json(
+        { success: false, error: 'הקובץ גדול מדי (מקסימום 10MB)' },
+        { status: 413 }
       );
     }
 
@@ -179,7 +192,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { 
         success: false, 
-        error: error instanceof Error ? error.message : 'שגיאה בייבוא העסקאות' 
+        error: 'שגיאה בייבוא העסקאות' 
       },
       { status: 500 }
     );

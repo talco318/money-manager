@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { syncHoldings } from '@/lib/holdings';
+import { requireApiAuth } from '@/lib/auth';
 
 // GET - Fetch transactions with optional filters
 export async function GET(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const searchParams = request.nextUrl.searchParams;
     
-    // Parse query parameters
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
+    // Parse and clamp query parameters
+    const rawPage = parseInt(searchParams.get('page') || '1', 10);
+    const rawLimit = parseInt(searchParams.get('limit') || '50', 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 500) : 50;
     const symbol = searchParams.get('symbol');
     const type = searchParams.get('type');
     const startDate = searchParams.get('startDate');
@@ -97,6 +103,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Create a new transaction manually
 export async function POST(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
 
@@ -156,6 +165,9 @@ export async function POST(request: NextRequest) {
 
 // DELETE - Delete a transaction (single or all)
 export async function DELETE(request: NextRequest) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const searchParams = request.nextUrl.searchParams;
     const id = searchParams.get('id');

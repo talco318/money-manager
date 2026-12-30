@@ -9,6 +9,7 @@ import {
   getCacheStats 
 } from '@/lib/market';
 import { calculateCashBalance, calculateDeposits } from '@/lib/holdings';
+import { requireApiAuth } from '@/lib/auth';
 
 /**
  * GET /api/market - Get market data
@@ -20,6 +21,9 @@ import { calculateCashBalance, calculateDeposits } from '@/lib/holdings';
  * - period: '1mo' | '3mo' | '6mo' | '1y' | '2y' | '5y' | 'max' (for historical)
  */
 export async function GET(request: Request) {
+  const authError = await requireApiAuth();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get('type') || 'quote';
@@ -30,8 +34,18 @@ export async function GET(request: Request) {
     switch (type) {
       case 'quote': {
         if (symbolsParam) {
-          // Multiple symbols
-          const symbols = symbolsParam.split(',').map(s => s.trim().toUpperCase());
+          // Multiple symbols (bounded to prevent upstream DoS)
+          const symbols = symbolsParam
+            .split(',')
+            .map(s => s.trim().toUpperCase())
+            .filter(s => /^[A-Z0-9.^=-]{1,20}$/.test(s))
+            .slice(0, 50);
+          if (symbols.length === 0) {
+            return NextResponse.json(
+              { success: false, error: 'סמלים לא תקינים' },
+              { status: 400 }
+            );
+          }
           const quotes = await getQuotes(symbols);
           const quotesArray = Array.from(quotes.entries()).map(([sym, data]) => ({
             ...data,
@@ -340,7 +354,7 @@ export async function GET(request: Request) {
           },
         }, {
           headers: {
-            'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+            'Cache-Control': 'private, no-store',
           },
         });
       }
@@ -383,7 +397,6 @@ export async function GET(request: Request) {
       { 
         success: false, 
         error: 'שגיאה בטעינת נתוני שוק',
-        details: error instanceof Error ? error.message : 'Unknown error'
       },
       { status: 500 }
     );
