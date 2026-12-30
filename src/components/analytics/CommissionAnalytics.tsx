@@ -36,7 +36,7 @@ export function CommissionAnalytics({ data, isLoading }: CommissionAnalyticsProp
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
           {[1, 2, 3, 4].map(i => (
             <div key={i} className="h-24 bg-gray-100 dark:bg-gray-800 rounded-lg animate-pulse" />
           ))}
@@ -64,28 +64,28 @@ export function CommissionAnalytics({ data, isLoading }: CommissionAnalyticsProp
   return (
     <div className="space-y-6">
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-gradient-to-br from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-800/20 rounded-lg p-4 border border-red-200 dark:border-red-800">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-gradient-to-br from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-800/20 rounded-lg p-3 sm:p-4 border border-red-200 dark:border-red-800">
           <p className="text-sm text-red-600 dark:text-red-400 font-medium">סה״כ עמלות</p>
-          <p className="text-2xl font-bold text-red-700 dark:text-red-300 mt-1">
+          <p className="text-lg sm:text-2xl font-bold text-red-700 dark:text-red-300 mt-1 truncate">
             {formatCurrency(data.totalCommissions)}
           </p>
         </div>
-        <div className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 rounded-lg p-4 border border-orange-200 dark:border-orange-800">
+        <div className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 rounded-lg p-3 sm:p-4 border border-orange-200 dark:border-orange-800">
           <p className="text-sm text-orange-600 dark:text-orange-400 font-medium">עמלות נלוות</p>
-          <p className="text-2xl font-bold text-orange-700 dark:text-orange-300 mt-1">
+          <p className="text-lg sm:text-2xl font-bold text-orange-700 dark:text-orange-300 mt-1 truncate">
             {formatCurrency(data.totalFees)}
           </p>
         </div>
-        <div className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 rounded-lg p-4 border border-purple-200 dark:border-purple-800">
+        <div className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 rounded-lg p-3 sm:p-4 border border-purple-200 dark:border-purple-800">
           <p className="text-sm text-purple-600 dark:text-purple-400 font-medium">סה״כ עלויות</p>
-          <p className="text-2xl font-bold text-purple-700 dark:text-purple-300 mt-1">
+          <p className="text-lg sm:text-2xl font-bold text-purple-700 dark:text-purple-300 mt-1 truncate">
             {formatCurrency(data.grandTotal)}
           </p>
         </div>
-        <div className="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-800/50 dark:to-gray-700/50 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
+        <div className="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-800/50 dark:to-gray-700/50 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-700">
           <p className="text-sm text-gray-600 dark:text-gray-400 font-medium">ממוצע לעסקה</p>
-          <p className="text-2xl font-bold text-gray-700 dark:text-gray-300 mt-1">
+          <p className="text-lg sm:text-2xl font-bold text-gray-700 dark:text-gray-300 mt-1 truncate">
             {formatCurrency(data.avgPerTransaction)}
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
@@ -98,15 +98,18 @@ export function CommissionAnalytics({ data, isLoading }: CommissionAnalyticsProp
       {chartData.length > 0 && (
         <Card title="עמלות לפי חודש">
           <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+            <BarChart data={chartData} margin={{ top: 10, right: 4, left: -10, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.3} />
-              <XAxis 
-                dataKey="monthLabel" 
+              <XAxis
+                dataKey="monthLabel"
+                interval="preserveStartEnd"
+                minTickGap={24}
                 tick={{ fill: '#9CA3AF', fontSize: 11 }}
                 tickLine={{ stroke: '#4B5563' }}
                 axisLine={{ stroke: '#4B5563' }}
               />
-              <YAxis 
+              <YAxis
+                width={44}
                 tick={{ fill: '#9CA3AF', fontSize: 11 }}
                 tickLine={{ stroke: '#4B5563' }}
                 axisLine={{ stroke: '#4B5563' }}
@@ -124,7 +127,8 @@ export function CommissionAnalytics({ data, isLoading }: CommissionAnalyticsProp
                   name === 'commission' ? 'עמלת מסחר' : 'עמלות נלוות'
                 ]}
               />
-              <Legend 
+              <Legend
+                wrapperStyle={{ fontSize: 12 }}
                 formatter={(value) => value === 'commission' ? 'עמלת מסחר' : 'עמלות נלוות'}
               />
               <Bar dataKey="commission" fill="#EF4444" stackId="a" radius={[0, 0, 0, 0]} />

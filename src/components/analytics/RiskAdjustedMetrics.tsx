@@ -44,13 +44,13 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Top Banner: Institutional Risk Score */}
-      <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/40 border border-slate-800 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-500/20">
-            <Award className="w-8 h-8 text-white" />
+      <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/40 border border-slate-800 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-500/20">
+            <Award className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs uppercase font-extrabold tracking-wider text-blue-400">
                 Institutional Risk Rating
               </span>
@@ -95,8 +95,8 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
             <Activity className="w-5 h-5 text-blue-500" />
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-gray-900 dark:text-white">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white">
               {stats.sharpeRatio}
             </span>
             <span className="text-xs text-gray-400 font-medium">
@@ -122,8 +122,8 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
             <ShieldAlert className="w-5 h-5 text-emerald-500" />
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-gray-900 dark:text-white">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white">
               {stats.sortinoRatio}
             </span>
             <span className="text-xs text-emerald-500 font-bold">
@@ -149,8 +149,8 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
             <TrendingUp className="w-5 h-5 text-rose-500" />
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-rose-600 dark:text-rose-400">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400">
               {stats.maxDrawdownPercent}%
             </span>
             <span className="text-xs text-gray-400 font-medium">
@@ -176,8 +176,8 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
             <BarChart2 className="w-5 h-5 text-indigo-500" />
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-gray-900 dark:text-white">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white">
               {stats.annualizedVolatilityPercent}%
             </span>
             <span className="text-xs text-gray-400 font-medium">
@@ -207,27 +207,27 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs sm:text-sm">
+          <table className="w-full min-w-[540px] text-right text-xs sm:text-sm">
             <thead className="bg-gray-50 dark:bg-gray-900/40 text-gray-500 dark:text-gray-400">
               <tr>
-                <th className="py-3.5 px-4 font-bold">מדד פיננסי</th>
-                <th className="py-3.5 px-4 font-bold text-blue-600 dark:text-blue-400">התיק שלך</th>
-                <th className="py-3.5 px-4 font-bold text-gray-600 dark:text-gray-300">מדד S&P 500</th>
-                <th className="py-3.5 px-4 font-bold">משמעות ויתרון</th>
+                <th className="py-3.5 px-3 sm:px-4 font-bold">מדד פיננסי</th>
+                <th className="py-3.5 px-3 sm:px-4 font-bold text-blue-600 dark:text-blue-400">התיק שלך</th>
+                <th className="py-3.5 px-3 sm:px-4 font-bold text-gray-600 dark:text-gray-300">מדד S&P 500</th>
+                <th className="py-3.5 px-3 sm:px-4 font-bold">משמעות ויתרון</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50">
               <tr className="hover:bg-gray-50/50 dark:hover:bg-gray-800/40">
-                <td className="py-3.5 px-4 font-bold text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-bold text-gray-900 dark:text-white">
                   מדד שארפ (Sharpe Ratio)
                 </td>
-                <td className="py-3.5 px-4 font-black text-blue-600 dark:text-blue-400 text-base">
+                <td className="py-3.5 px-3 sm:px-4 font-black text-blue-600 dark:text-blue-400 text-base">
                   {stats.sharpeRatio}
                 </td>
-                <td className="py-3.5 px-4 font-medium text-gray-600 dark:text-gray-300">
+                <td className="py-3.5 px-3 sm:px-4 font-medium text-gray-600 dark:text-gray-300">
                   {stats.benchmark.sp500Sharpe}
                 </td>
-                <td className="py-3.5 px-4 text-xs text-gray-500 dark:text-gray-400">
+                <td className="py-3.5 px-3 sm:px-4 text-xs text-gray-500 dark:text-gray-400">
                   {stats.sharpeRatio >= stats.benchmark.sp500Sharpe
                     ? '🏆 התיק שלך מייצר יותר תשואה לכל אחוז תנודתיות מאשר ה-S&P 500'
                     : 'תשואה מאוזנת עם פרופיל סיכון סולידי'}
@@ -235,61 +235,61 @@ export function RiskAdjustedMetrics({ stats }: RiskAdjustedMetricsProps) {
               </tr>
 
               <tr className="hover:bg-gray-50/50 dark:hover:bg-gray-800/40">
-                <td className="py-3.5 px-4 font-bold text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-bold text-gray-900 dark:text-white">
                   מדד סורטינו (Sortino Ratio)
                 </td>
-                <td className="py-3.5 px-4 font-black text-emerald-600 dark:text-emerald-400 text-base">
+                <td className="py-3.5 px-3 sm:px-4 font-black text-emerald-600 dark:text-emerald-400 text-base">
                   {stats.sortinoRatio}
                 </td>
-                <td className="py-3.5 px-4 font-medium text-gray-600 dark:text-gray-300">
+                <td className="py-3.5 px-3 sm:px-4 font-medium text-gray-600 dark:text-gray-300">
                   0.92
                 </td>
-                <td className="py-3.5 px-4 text-xs text-gray-500 dark:text-gray-400">
+                <td className="py-3.5 px-3 sm:px-4 text-xs text-gray-500 dark:text-gray-400">
                   עמידות גבוהה בעת ירידות חדות בשווקים העולמיים
                 </td>
               </tr>
 
               <tr className="hover:bg-gray-50/50 dark:hover:bg-gray-800/40">
-                <td className="py-3.5 px-4 font-bold text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-bold text-gray-900 dark:text-white">
                   תנודתיות שנתית (Volatility)
                 </td>
-                <td className="py-3.5 px-4 font-black text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-black text-gray-900 dark:text-white">
                   {stats.annualizedVolatilityPercent}%
                 </td>
-                <td className="py-3.5 px-4 font-medium text-gray-600 dark:text-gray-300">
+                <td className="py-3.5 px-3 sm:px-4 font-medium text-gray-600 dark:text-gray-300">
                   {stats.benchmark.sp500Volatility}%
                 </td>
-                <td className="py-3.5 px-4 text-xs text-gray-500 dark:text-gray-400">
+                <td className="py-3.5 px-3 sm:px-4 text-xs text-gray-500 dark:text-gray-400">
                   סטיית תקן שנתית המודדת את חדות תנודות המחיר
                 </td>
               </tr>
 
               <tr className="hover:bg-gray-50/50 dark:hover:bg-gray-800/40">
-                <td className="py-3.5 px-4 font-bold text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-bold text-gray-900 dark:text-white">
                   נפילה מקסימלית (Max Drawdown)
                 </td>
-                <td className="py-3.5 px-4 font-black text-rose-600 dark:text-rose-400">
+                <td className="py-3.5 px-3 sm:px-4 font-black text-rose-600 dark:text-rose-400">
                   {stats.maxDrawdownPercent}%
                 </td>
-                <td className="py-3.5 px-4 font-medium text-gray-600 dark:text-gray-300">
+                <td className="py-3.5 px-3 sm:px-4 font-medium text-gray-600 dark:text-gray-300">
                   {stats.benchmark.sp500MaxDrawdown}%
                 </td>
-                <td className="py-3.5 px-4 text-xs text-gray-500 dark:text-gray-400">
+                <td className="py-3.5 px-3 sm:px-4 text-xs text-gray-500 dark:text-gray-400">
                   הירידה העמוקה ביותר שחווה התיק בגל ירידות
                 </td>
               </tr>
 
               <tr className="hover:bg-gray-50/50 dark:hover:bg-gray-800/40">
-                <td className="py-3.5 px-4 font-bold text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-bold text-gray-900 dark:text-white">
                   ריבית חסרת סיכון (Risk-Free Benchmark)
                 </td>
-                <td className="py-3.5 px-4 font-medium text-gray-900 dark:text-white">
+                <td className="py-3.5 px-3 sm:px-4 font-medium text-gray-900 dark:text-white">
                   {stats.riskFreeRatePercent}%
                 </td>
-                <td className="py-3.5 px-4 font-medium text-gray-600 dark:text-gray-300">
+                <td className="py-3.5 px-3 sm:px-4 font-medium text-gray-600 dark:text-gray-300">
                   {stats.riskFreeRatePercent}%
                 </td>
-                <td className="py-3.5 px-4 text-xs text-gray-500 dark:text-gray-400">
+                <td className="py-3.5 px-3 sm:px-4 text-xs text-gray-500 dark:text-gray-400">
                   ריבית בנק ישראל והפד על פיקדונות/מק"מ קצרים
                 </td>
               </tr>

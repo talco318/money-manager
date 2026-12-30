@@ -23,25 +23,25 @@ export default function ImportPage() {
     <MainLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">ייבוא עסקאות</h1>
-            <p className="text-gray-500 dark:text-gray-400 mt-1">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">ייבוא עסקאות</h1>
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
               העלה קובץ אקסל ממיטב טרייד או הוסף עסקאות ידנית
             </p>
           </div>
           {importCount > 0 && (
-            <div className="text-sm text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-4 py-2 rounded-lg">
+            <div className="text-xs sm:text-sm text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-4 py-2 rounded-xl self-start sm:self-auto">
               ✅ {importCount} עסקאות יובאו בסשן זה
             </div>
           )}
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2 border-b border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-2 sm:flex gap-2 border-b border-gray-200 dark:border-gray-700">
           <button
             onClick={() => setActiveTab('upload')}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`min-h-[44px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'upload'
                 ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                 : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
@@ -51,7 +51,7 @@ export default function ImportPage() {
           </button>
           <button
             onClick={() => setActiveTab('manual')}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`min-h-[44px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'manual'
                 ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                 : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'

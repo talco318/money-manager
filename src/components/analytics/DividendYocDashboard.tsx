@@ -130,7 +130,7 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
       </div>
 
       {/* 12-Month Forward Projection Bar Chart */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h4 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
@@ -147,24 +147,29 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
 
         {/* Bar Chart Visualization */}
         <div className="pt-4">
-          <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 h-44 items-end">
+          <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 h-auto sm:h-44 items-end">
             {stats.forward12Months.map((m) => {
               const heightPercent = Math.max((m.projectedILS / maxMonthILS) * 100, 6);
               const isSelected = selectedMonth?.monthIndex === m.monthIndex;
 
               return (
-                <div
+                <button
+                  type="button"
                   key={m.monthIndex}
                   onClick={() => setSelectedMonth(m)}
-                  className="flex flex-col items-center h-full justify-end group cursor-pointer"
+                  className="flex flex-col items-center sm:h-full justify-end group cursor-pointer focus:outline-none"
                 >
-                  {/* Tooltip / Value on hover */}
-                  <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity mb-1 whitespace-nowrap">
+                  {/* Tooltip / Value on hover or tap */}
+                  <span
+                    className={`text-[10px] font-bold text-gray-500 dark:text-gray-400 transition-opacity mb-1 whitespace-nowrap ${
+                      isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                  >
                     {formatILS(m.projectedILS)}
                   </span>
 
                   {/* Visual Bar */}
-                  <div className="w-full max-w-[28px] h-32 flex items-end justify-center">
+                  <div className="w-full max-w-[28px] h-24 sm:h-32 flex items-end justify-center">
                     <div
                       className={`w-full rounded-t-lg transition-all duration-300 ${
                         isSelected
@@ -187,7 +192,7 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
                   >
                     {m.monthName}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -230,7 +235,7 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
       </div>
 
       {/* Household Expense Coverage Milestones */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
         <div>
           <h4 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
             <span>משכורת פסיבית: כיסוי הוצאות שוטפות בדיבידנדים</span>
@@ -292,7 +297,7 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
       </div>
 
       {/* Holdings YOC Table */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h4 className="text-base font-black text-gray-900 dark:text-white">
@@ -304,8 +309,8 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
           </div>
         </div>
 
-        <div className="overflow-x-auto -mx-4 sm:mx-0">
-          <table className="w-full text-right text-xs">
+        <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+          <table className="w-full min-w-[720px] text-right text-xs">
             <thead>
               <tr className="border-b border-gray-100 dark:border-gray-700/60 text-gray-400 font-semibold">
                 <th className="py-2.5 px-3">נכס / נייר ערך</th>
@@ -357,25 +362,25 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
                       </span>
                     </td>
 
-                    <td className="py-3 px-3 font-medium text-gray-600 dark:text-gray-400">
+                    <td className="py-3 px-3 font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap">
                       {h.currency === 'USD' ? '$' : '₪'}
                       {h.avgBuyPrice.toFixed(2)}
                     </td>
 
-                    <td className="py-3 px-3 font-medium text-gray-900 dark:text-white">
+                    <td className="py-3 px-3 font-medium text-gray-900 dark:text-white whitespace-nowrap">
                       {h.currency === 'USD' ? '$' : '₪'}
                       {h.currentPrice.toFixed(2)}
                     </td>
 
-                    <td className="py-3 px-3 font-semibold text-gray-700 dark:text-gray-300">
+                    <td className="py-3 px-3 font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">
                       {formatPercent(h.currentYieldPercent)}
                     </td>
 
-                    <td className="py-3 px-3 font-black text-emerald-600 dark:text-emerald-400">
+                    <td className="py-3 px-3 font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                       {formatPercent(h.yieldOnCostPercent)}
                     </td>
 
-                    <td className="py-3 px-3">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <span
                         className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-bold ${
                           hasGrowth
@@ -387,7 +392,7 @@ export function DividendYocDashboard({ stats, isLoading }: DividendYocDashboardP
                       </span>
                     </td>
 
-                    <td className="py-3 px-3 text-left font-black text-gray-900 dark:text-white">
+                    <td className="py-3 px-3 text-left font-black text-gray-900 dark:text-white whitespace-nowrap">
                       {isReinvesting ? (
                         <span className="text-[11px] font-medium text-purple-600 dark:text-purple-400">
                           ₪0 מזומן (צוברת פנימית)

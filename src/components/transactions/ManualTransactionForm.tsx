@@ -269,7 +269,7 @@ export function ManualTransactionForm({ onSuccess, onCancel }: ManualTransaction
                   size="sm"
                   onClick={handleRefreshPrice}
                   disabled={!formData.symbol || isFetchingPrice}
-                  className="mb-0.5"
+                  className="mb-0.5 min-w-[44px] min-h-[44px] sm:min-h-0"
                   title="רענן מחיר נוכחי"
                 >
                   🔄
@@ -319,13 +319,13 @@ export function ManualTransactionForm({ onSuccess, onCancel }: ManualTransaction
       )}
 
       {/* Actions */}
-      <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+      <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
         {onCancel && (
-          <Button type="button" variant="secondary" onClick={onCancel}>
+          <Button type="button" variant="secondary" onClick={onCancel} className="w-full sm:w-auto">
             ביטול
           </Button>
         )}
-        <Button type="submit" variant="primary" isLoading={isSubmitting}>
+        <Button type="submit" variant="primary" isLoading={isSubmitting} className="w-full sm:w-auto">
           שמור עסקה
         </Button>
       </div>

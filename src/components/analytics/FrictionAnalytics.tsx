@@ -59,7 +59,7 @@ export function FrictionAnalytics({ stats, isLoading }: FrictionAnalyticsProps) 
       </div>
 
       {/* Breakdown by Year */}
-      <div className="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-100 dark:border-gray-700/60 shadow-xs">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 dark:border-gray-700/60 shadow-xs">
         <div className="flex items-center gap-2 mb-4">
           <BarChart className="w-5 h-5 text-blue-600 dark:text-blue-400" />
           <h3 className="text-base font-bold text-gray-900 dark:text-white">

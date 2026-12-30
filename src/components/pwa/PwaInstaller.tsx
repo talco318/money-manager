@@ -155,7 +155,7 @@ export function PwaInstaller() {
     <>
       {/* Floating Bottom Install Banner (Mobile & Desktop) */}
       {!isDismissed && (
-        <div className="fixed bottom-20 lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-50 animate-in slide-in-from-bottom duration-300">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-50 animate-in slide-in-from-bottom duration-300">
           <div className="p-3.5 sm:p-4 rounded-2xl bg-gray-900/95 dark:bg-gray-800/95 backdrop-blur-md border border-emerald-500/30 text-white shadow-2xl flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0 shadow-lg shadow-emerald-500/20">
@@ -198,8 +198,8 @@ export function PwaInstaller() {
 
       {/* Android Installation Modal Guide */}
       {showGuide === 'android' && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-gray-900 border border-gray-700/80 rounded-3xl p-5 text-white shadow-2xl space-y-4 text-right">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-sm bg-gray-900 border border-gray-700/80 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 text-white shadow-2xl space-y-4 text-right max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400">
@@ -256,8 +256,8 @@ export function PwaInstaller() {
 
       {/* iOS Installation Modal Guide */}
       {showGuide === 'ios' && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-gray-900 border border-gray-700/80 rounded-3xl p-5 text-white shadow-2xl space-y-4 text-right">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-sm bg-gray-900 border border-gray-700/80 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 text-white shadow-2xl space-y-4 text-right max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center text-blue-400">

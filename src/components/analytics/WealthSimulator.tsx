@@ -59,7 +59,7 @@ export function WealthSimulator({ stats, isLoading }: WealthSimulatorProps) {
   return (
     <div className="space-y-6">
       {/* Interactive Controls Card */}
-      <div className="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-100 dark:border-gray-700/60 shadow-xs">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 dark:border-gray-700/60 shadow-xs">
         <div className="flex items-center gap-2 mb-2">
           <Rocket className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
           <h3 className="text-base font-bold text-gray-900 dark:text-white">
@@ -86,7 +86,7 @@ export function WealthSimulator({ stats, isLoading }: WealthSimulatorProps) {
               step="500"
               value={monthlyDeposit}
               onChange={(e) => setMonthlyDeposit(Number(e.target.value))}
-              className="w-full accent-indigo-600 cursor-pointer"
+              className="w-full h-8 accent-indigo-600 cursor-pointer"
             />
             <div className="flex justify-between text-[10px] text-gray-400">
               <span>₪0</span>
@@ -110,11 +110,11 @@ export function WealthSimulator({ stats, isLoading }: WealthSimulatorProps) {
               step="0.5"
               value={annualReturn}
               onChange={(e) => setAnnualReturn(Number(e.target.value))}
-              className="w-full accent-emerald-600 cursor-pointer"
+              className="w-full h-8 accent-emerald-600 cursor-pointer"
             />
             <div className="flex justify-between text-[10px] text-gray-400">
               <span>3% (שמרני)</span>
-              <span>8% (מדד עולמי ממוצע)</span>
+              <span>8% <span className="hidden sm:inline">(מדד עולמי ממוצע)</span></span>
               <span>15% (אגרסיבי)</span>
             </div>
           </div>
@@ -126,7 +126,7 @@ export function WealthSimulator({ stats, isLoading }: WealthSimulatorProps) {
         {projections.map((proj) => (
           <div
             key={proj.years}
-            className="bg-white dark:bg-gray-800 rounded-3xl p-5 border border-gray-100 dark:border-gray-700/60 shadow-xs flex flex-col justify-between"
+            className="bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-gray-700/60 shadow-xs flex flex-col justify-between"
           >
             <div>
               <div className="flex items-center justify-between mb-2">

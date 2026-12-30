@@ -91,19 +91,19 @@ export function AllocationChart({ data, isLoading }: AllocationChartProps) {
       <div className="w-full lg:w-1/2">
         <div className="space-y-2 max-h-[250px] overflow-y-auto">
           {data.map((item) => (
-            <div key={item.symbol} className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2">
+            <div key={item.symbol} className="flex items-center justify-between gap-2 text-sm">
+              <div className="flex items-center gap-2 min-w-0">
                 <div 
-                  className="w-3 h-3 rounded-full" 
+                  className="w-3 h-3 rounded-full shrink-0" 
                   style={{ backgroundColor: item.color }}
                 />
-                <span className="text-gray-700 dark:text-gray-300">{item.symbol}</span>
+                <span className="text-gray-700 dark:text-gray-300 truncate">{item.symbol}</span>
               </div>
-              <div className="text-right">
+              <div className="text-left shrink-0">
                 <span className="font-medium text-gray-900 dark:text-white">
                   {item.percentage.toFixed(1)}%
                 </span>
-                <span className="text-gray-500 dark:text-gray-400 text-xs mr-2">
+                <span className="text-gray-500 dark:text-gray-400 text-xs mr-1.5">
                   ({formatCurrency(item.currentValue)})
                 </span>
               </div>

@@ -60,12 +60,12 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
             ? 'מגיש דוח שנתי למס הכנסה — מגן מס לא מנוצל נשמר לשנים הבאות'
             : 'ללא הגשת דוח שנתי — החזר מוגבל למס ששולם בפועל השנה בלבד (יתרה לא מנוצלת מתאפסת ב-31.12 במיטב)'}
         </div>
-        <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 select-none">
+        <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 select-none min-h-[44px] py-1">
           <input
             type="checkbox"
             checked={filingAnnualReturn}
             onChange={(e) => setFilingAnnualReturn(e.target.checked)}
-            className="w-4 h-4 accent-indigo-600 rounded"
+            className="w-5 h-5 accent-indigo-600 rounded"
           />
           <span className="text-xs font-bold text-gray-900 dark:text-white">
             אני מגיש דוח שנתי (1301)
@@ -74,7 +74,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
       </div>
 
       {/* Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Potential Net Tax Savings After Fees (Capped vs Carryforward) */}
         <div
           className={`p-4 sm:p-5 rounded-2xl border ${
@@ -305,7 +305,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 sm:text-left self-end sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-3 sm:text-left w-full sm:w-auto justify-between sm:justify-end">
                     <div>
                       <p className="text-[10px] text-gray-500 dark:text-gray-400">הפסד מס מוכר</p>
                       <p className="font-bold text-rose-600 dark:text-rose-400 text-sm">
@@ -321,7 +321,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                     </div>
 
                     <div
-                      className={`px-3 py-1.5 rounded-xl text-left border ${
+                      className={`px-3 py-1.5 rounded-xl text-left border flex-1 sm:flex-none ${
                         isWorthwhile
                           ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/20'
                           : 'bg-rose-50 dark:bg-rose-950/30 border-rose-500/20'
@@ -444,8 +444,8 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 sm:text-left">
-                      <div className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40">
+                    <div className="flex flex-wrap items-center gap-2.5 sm:text-left w-full sm:w-auto justify-between sm:justify-end">
+                      <div className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40">
                         <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
                           כמות מומלצת לזיווג עודף הפסד
                         </p>
@@ -453,7 +453,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                           {g.suggestedSharesToSell.toLocaleString()} יחידות
                         </p>
                       </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40">
+                      <div className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40">
                         <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
                           העלאת בסיס עלות (דחיית מס)
                         </p>
@@ -461,7 +461,7 @@ export function TaxLossHarvesting({ stats }: TaxLossHarvestingProps) {
                           {formatILS(g.futureTaxEliminatedILS)}
                         </p>
                       </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40">
+                      <div className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40">
                         <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
                           עלות עמלות+מרווח משוערת
                         </p>

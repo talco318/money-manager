@@ -66,8 +66,166 @@ export function HoldingsTable({ holdings, isLoading, usdIlsRate = 3.7, cashBalan
     );
   }
 
+  const openValueILS = holdings.reduce((sum, h) => sum + (h.currentValueILS || 0), 0);
+  const openCostILS = holdings.reduce((sum, h) => sum + (h.totalCostILS || 0), 0);
+  const openPnLILS = openValueILS - openCostILS;
+  const openPnLPct = openCostILS > 0 ? (openPnLILS / openCostILS) * 100 : 0;
+  const isOpenPositive = openPnLILS >= 0;
+
   return (
-    <div className="overflow-x-auto">
+    <>
+      {/* Mobile Cards View */}
+      <div className="md:hidden space-y-3">
+        {holdings.map((holding, index) => {
+          const isProfitable = (holding.pnl || 0) >= 0;
+          const isDayPositive = (holding.dayChange || 0) >= 0;
+          const currency = holding.currency || 'USD';
+
+          return (
+            <a
+              key={holding.id || index}
+              href={`/stock/${holding.symbol}`}
+              className="block p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
+            >
+              {/* Top Row: Symbol + Status & Value + PnL */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-black bg-white dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-200/70 dark:border-gray-600">
+                      {holding.symbol}
+                    </span>
+                    {holding.hasLiveQuote ? (
+                      <span className="text-[10px] text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/40 px-1.5 py-0.5 rounded-md border border-green-200/60 dark:border-green-800">
+                        🟢 חי
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-800">
+                        ⏱️ מעסקה
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 truncate mt-1">
+                    {holding.name}
+                  </p>
+                </div>
+
+                <div className="text-left shrink-0">
+                  <p className="text-sm font-black text-gray-900 dark:text-white">
+                    {maskAmount(`${formatNumber(holding.currentValueILS || 0, 0)} ₪`)}
+                  </p>
+                  <div
+                    className={`inline-flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded-md mt-0.5 ${
+                      isProfitable
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
+                    }`}
+                  >
+                    <span dir="ltr">{formatPercent(holding.pnlPercent || 0)}</span>
+                    <span dir="ltr">
+                      ({isProfitable ? '+' : ''}
+                      {fmt(holding.pnl || 0, currency)})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Compact Metrics */}
+              <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-gray-200/60 dark:border-gray-700/60 text-[11px]">
+                <div>
+                  <span className="text-gray-400 block">כמות</span>
+                  <span className="font-bold text-gray-800 dark:text-gray-200">
+                    {formatNumber(holding.quantity, holding.quantity % 1 === 0 ? 0 : 4)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-gray-400 block">מחיר נוכחי</span>
+                  <span className="font-bold text-gray-800 dark:text-gray-200">
+                    {fmt(holding.currentPrice || 0, currency)}
+                  </span>
+                  {holding.hasLiveQuote && (
+                    <span
+                      dir="ltr"
+                      className={`block text-[10px] font-semibold ${
+                        isDayPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {formatPercent(holding.dayChangePercent || 0)}
+                    </span>
+                  )}
+                </div>
+                <div className="text-left">
+                  <span className="text-gray-400 block">עלות ממוצעת</span>
+                  <span className="font-bold text-gray-800 dark:text-gray-200">
+                    {fmt(holding.avgPrice, currency)}
+                  </span>
+                </div>
+              </div>
+            </a>
+          );
+        })}
+
+        {/* Mobile USD Cash Card */}
+        {cashBalances && cashBalances.usd > 0 && (
+          <div className="p-3.5 rounded-2xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 flex items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-bold text-gray-900 dark:text-white">
+                <span>🇺🇸</span>
+                <span>דולר ארה&quot;ב (מזומן)</span>
+              </div>
+              <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                {fmt(cashBalances.usd, 'USD')} • נייר 99028
+              </span>
+            </div>
+            <span className="text-sm font-black text-blue-600 dark:text-blue-400 shrink-0">
+              {maskAmount(`${formatNumber(cashBalances.usd * usdIlsRate, 0)} ₪`)}
+            </span>
+          </div>
+        )}
+
+        {/* Mobile ILS Cash Card */}
+        {cashBalances && cashBalances.ils > 0 && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 flex items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-bold text-gray-900 dark:text-white">
+                <span>🇮🇱</span>
+                <span>מזומן שקלי (עו&quot;ש)</span>
+              </div>
+              <span className="text-[11px] text-gray-500 dark:text-gray-400">יתרה שקלית נזילה</span>
+            </div>
+            <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+              {maskAmount(`${formatNumber(cashBalances.ils, 0)} ₪`)}
+            </span>
+          </div>
+        )}
+
+        {/* Mobile Total Footer Card */}
+        {cashBalances && (
+          <div className="p-4 rounded-2xl bg-gray-900 dark:bg-gray-800 text-white flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] text-gray-400 block">סה&quot;כ שווי התיק (כולל מזומן)</span>
+              <span className="text-base font-black text-blue-400">
+                {maskAmount(`${formatNumber(openValueILS + (cashBalances.totalILS || 0), 0)} ₪`)}
+              </span>
+            </div>
+            <div
+              className={`px-2.5 py-1 rounded-xl text-xs font-bold text-left ${
+                isOpenPositive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+              }`}
+            >
+              <span className="block" dir="ltr">
+                {isOpenPositive ? '+' : ''}
+                {fmt(openPnLILS, 'ILS')}
+              </span>
+              <span className="text-[10px] opacity-80 block" dir="ltr">
+                {formatPercent(openPnLPct)}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop / Tablet Full Table View */}
+      <div className="hidden md:block overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-gray-100 dark:border-gray-700/60 text-xs font-semibold text-gray-400 dark:text-gray-400">
@@ -284,6 +442,7 @@ export function HoldingsTable({ holdings, isLoading, usdIlsRate = 3.7, cashBalan
           );
         })()}
       </table>
-    </div>
+      </div>
+    </>
   );
 }

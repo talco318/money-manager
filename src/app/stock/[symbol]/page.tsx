@@ -188,28 +188,28 @@ export default function StockPage() {
     <MainLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
                 {symbol.toUpperCase()}
               </h1>
-              <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 rounded-full text-sm font-medium">
+              <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 rounded-full text-xs sm:text-sm font-medium">
                 {holding?.quantity ? `${formatNumber(holding.quantity, holding.quantity % 1 === 0 ? 0 : 4)} יחידות` : 'אין אחזקה'}
               </span>
             </div>
-            <p className="text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 truncate">
               {holding?.name || 'טוען...'}
             </p>
           </div>
-          <a href="/" className="text-blue-600 hover:underline">
+          <a href="/" className="text-sm font-medium text-blue-600 hover:underline self-start py-1">
             ← חזרה לדשבורד
           </a>
         </div>
 
         {/* Current Price & Value */}
         {(quote || holding) && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card className="!p-4">
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-500 dark:text-gray-400">מחיר נוכחי</p>
@@ -264,26 +264,26 @@ export default function StockPage() {
         )}
 
         {/* Stats Summary */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">{transactions.length}</p>
-            <p className="text-sm text-gray-500">סה"כ עסקאות</p>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{transactions.length}</p>
+            <p className="text-xs sm:text-sm text-gray-500">סה&quot;כ עסקאות</p>
           </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-            <p className="text-2xl font-bold text-green-600">{buyTxs.length}</p>
-            <p className="text-sm text-gray-500">קניות ({formatNumber(totalBought, 0)})</p>
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-green-600">{buyTxs.length}</p>
+            <p className="text-xs sm:text-sm text-gray-500">קניות ({formatNumber(totalBought, 0)})</p>
           </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-            <p className="text-2xl font-bold text-red-600">{sellTxs.length}</p>
-            <p className="text-sm text-gray-500">מכירות ({formatNumber(totalSold, 0)})</p>
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-red-600">{sellTxs.length}</p>
+            <p className="text-xs sm:text-sm text-gray-500">מכירות ({formatNumber(totalSold, 0)})</p>
           </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-            <p className="text-2xl font-bold text-purple-600">{formatCurrency(totalDividends)}</p>
-            <p className="text-sm text-gray-500">דיבידנדים ({dividendTxs.length})</p>
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-purple-600">{formatCurrency(totalDividends)}</p>
+            <p className="text-xs sm:text-sm text-gray-500">דיבידנדים ({dividendTxs.length})</p>
           </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-            <p className="text-2xl font-bold text-orange-600">{formatCurrency(totalCommissions)}</p>
-            <p className="text-sm text-gray-500">עמלות</p>
+          <div className="col-span-2 md:col-span-1 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-orange-600">{formatCurrency(totalCommissions)}</p>
+            <p className="text-xs sm:text-sm text-gray-500">עמלות</p>
           </div>
         </div>
 
@@ -297,7 +297,48 @@ export default function StockPage() {
               </a>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Transaction Cards */}
+              <div className="md:hidden space-y-2.5">
+                {[...transactions]
+                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                  .map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${typeColors[tx.type] || 'bg-gray-100 text-gray-800'}`}>
+                            {typeLabels[tx.type] || tx.type}
+                          </span>
+                          <span className="text-xs text-gray-500 dark:text-gray-400">
+                            {formatDate(tx.date)}
+                          </span>
+                        </div>
+                        {(tx.quantity || tx.price) && (
+                          <p className="text-xs text-gray-600 dark:text-gray-300 mt-1.5" dir="ltr">
+                            {tx.quantity ? formatNumber(tx.quantity, tx.quantity % 1 === 0 ? 0 : 4) : '-'} × {tx.price ? formatCurrency(tx.price) : '-'}
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-left shrink-0">
+                        <p className="text-sm font-bold text-gray-900 dark:text-white" dir="ltr">
+                          {tx.type === 'sell' && tx.totalAmountUSD ? '+' : ''}
+                          {formatCurrency(tx.totalAmountUSD)}
+                        </p>
+                        {tx.totalAmountILS && (
+                          <p className="text-[11px] text-gray-500 dark:text-gray-400" dir="ltr">
+                            ₪{formatNumber(tx.totalAmountILS)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-200 dark:border-gray-700">
@@ -346,14 +387,15 @@ export default function StockPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </Card>
 
         {/* Market Info */}
         {quote && (
           <Card title="נתוני שוק" subtitle="מעודכן בזמן אמת">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
               <div>
                 <p className="text-sm text-gray-500 dark:text-gray-400">טווח יומי</p>
                 <p className="font-medium text-gray-900 dark:text-white">

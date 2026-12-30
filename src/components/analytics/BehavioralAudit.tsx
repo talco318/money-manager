@@ -101,7 +101,7 @@ export function BehavioralAudit({ stats, isLoading }: BehavioralAuditProps) {
             </span>
             <Brain className="w-5 h-5 text-blue-500" />
           </div>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline flex-wrap gap-2">
             <p className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400">
               {stats.overallTimingScore}/100
             </p>
@@ -220,47 +220,49 @@ export function BehavioralAudit({ stats, isLoading }: BehavioralAuditProps) {
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between flex-wrap gap-2 pt-2">
-        <div className="flex gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
-          <button
-            onClick={() => setFilterBehavior('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterBehavior === 'all'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            כל העסקאות ({stats.trades.length})
-          </button>
-          <button
-            onClick={() => setFilterBehavior('DIP_BUYER')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterBehavior === 'DIP_BUYER'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            קניות בשפל ({stats.dipBuysCount})
-          </button>
-          <button
-            onClick={() => setFilterBehavior('FOMO_CHASE')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterBehavior === 'FOMO_CHASE'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            רדיפת מומנטום ({stats.fomoTradesCount})
-          </button>
-          <button
-            onClick={() => setFilterBehavior('DISCIPLINED_DCA')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterBehavior === 'DISCIPLINED_DCA'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            הפקדות שיטתיות ({stats.disciplinedTradesCount})
-          </button>
+        <div className="overflow-x-auto no-scrollbar max-w-full">
+          <div className="flex gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-max">
+            <button
+              onClick={() => setFilterBehavior('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterBehavior === 'all'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              כל העסקאות ({stats.trades.length})
+            </button>
+            <button
+              onClick={() => setFilterBehavior('DIP_BUYER')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterBehavior === 'DIP_BUYER'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              קניות בשפל ({stats.dipBuysCount})
+            </button>
+            <button
+              onClick={() => setFilterBehavior('FOMO_CHASE')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterBehavior === 'FOMO_CHASE'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              רדיפת מומנטום ({stats.fomoTradesCount})
+            </button>
+            <button
+              onClick={() => setFilterBehavior('DISCIPLINED_DCA')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterBehavior === 'DISCIPLINED_DCA'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              הפקדות שיטתיות ({stats.disciplinedTradesCount})
+            </button>
+          </div>
         </div>
 
         <span className="text-xs text-gray-400">
@@ -269,9 +271,9 @@ export function BehavioralAudit({ stats, isLoading }: BehavioralAuditProps) {
       </div>
 
       {/* Trades Timeline & Verdicts Table */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
-        <div className="overflow-x-auto -mx-4 sm:mx-0">
-          <table className="w-full text-right text-xs">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
+        <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+          <table className="w-full min-w-[720px] text-right text-xs">
             <thead>
               <tr className="border-b border-gray-100 dark:border-gray-700/60 text-gray-400 font-semibold">
                 <th className="py-2.5 px-3">תאריך וסוג</th>

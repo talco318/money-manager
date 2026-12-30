@@ -332,14 +332,14 @@ export function YearEndReview({
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {toastMessage && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-xl border border-slate-700 flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-400" />
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] text-center px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-xl border border-slate-700 flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
           {toastMessage}
         </div>
       )}
 
       {/* Top Checklist Summary Header */}
-      <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/70 border border-slate-800 text-white shadow-xl">
+      <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/70 border border-slate-800 text-white shadow-xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[11px] font-bold">
@@ -378,7 +378,7 @@ export function YearEndReview({
       {/* ======================================================== */}
       {/* SECTION 1: Trade Post-Mortem (Top 3 Best & Worst + AI)   */}
       {/* ======================================================== */}
-      <section className="bg-white dark:bg-gray-800/80 rounded-3xl border border-gray-100 dark:border-gray-700/60 p-5 sm:p-6 space-y-5 shadow-xs">
+      <section className="bg-white dark:bg-gray-800/80 rounded-2xl sm:rounded-3xl border border-gray-100 dark:border-gray-700/60 p-4 sm:p-6 space-y-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
@@ -394,7 +394,7 @@ export function YearEndReview({
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200"
+              className="px-3 py-1.5 rounded-xl text-base sm:text-xs min-h-[40px] sm:min-h-0 font-bold bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200"
             >
               {review.availableYears.map((y) => (
                 <option key={y} value={y}>
@@ -406,7 +406,7 @@ export function YearEndReview({
 
             <button
               onClick={handleCopyAiPrompt}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold min-h-[40px] sm:min-h-0 bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs"
             >
               {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedPrompt ? 'הועתק ללוח!' : 'העתק תיק תחקיר ל-AI'}
@@ -479,26 +479,26 @@ export function YearEndReview({
                           placeholder="למה נכנסתי לטרייד הזה? (טריגר, דוח, מחיר, תזה...)"
                           value={draftLesson.entryReason}
                           onChange={(e) => setDraftLesson({ ...draftLesson, entryReason: e.target.value })}
-                          className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                          className="w-full text-base sm:text-xs min-h-[40px] sm:min-h-0 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                         />
                         <textarea
                           rows={2}
                           placeholder="מה עבד כאן מצוין שצריך לשכפל ב-2027?"
                           value={draftLesson.whatWorked}
                           onChange={(e) => setDraftLesson({ ...draftLesson, whatWorked: e.target.value })}
-                          className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                          className="w-full text-base sm:text-xs min-h-[40px] sm:min-h-0 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                         />
                         <textarea
                           rows={2}
                           placeholder="תובנת AI / סיכום אישי (אופציונלי)"
                           value={draftLesson.aiTakeaway}
                           onChange={(e) => setDraftLesson({ ...draftLesson, aiTakeaway: e.target.value })}
-                          className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                          className="w-full text-base sm:text-xs min-h-[40px] sm:min-h-0 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                         />
                         <button
                           onClick={() => handleSaveLesson(pos.symbol)}
                           disabled={savingKey === key}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold min-h-[40px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-700 text-white"
                         >
                           <Save className="w-3.5 h-3.5" />
                           {savingKey === key ? 'שומר...' : 'שמור לקח'}
@@ -575,26 +575,26 @@ export function YearEndReview({
                           placeholder="למה נכנסתי לטרייד הזה? (FOMO? שמועה? בלי סטופ?)"
                           value={draftLesson.entryReason}
                           onChange={(e) => setDraftLesson({ ...draftLesson, entryReason: e.target.value })}
-                          className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                          className="w-full text-base sm:text-xs min-h-[40px] sm:min-h-0 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                         />
                         <textarea
                           rows={2}
                           placeholder="ממה להימנע לחלוטין ב-2027?"
                           value={draftLesson.whatToAvoid}
                           onChange={(e) => setDraftLesson({ ...draftLesson, whatToAvoid: e.target.value })}
-                          className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                          className="w-full text-base sm:text-xs min-h-[40px] sm:min-h-0 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                         />
                         <textarea
                           rows={2}
                           placeholder="תובנת AI / סיכום אישי (אופציונלי)"
                           value={draftLesson.aiTakeaway}
                           onChange={(e) => setDraftLesson({ ...draftLesson, aiTakeaway: e.target.value })}
-                          className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                          className="w-full text-base sm:text-xs min-h-[40px] sm:min-h-0 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                         />
                         <button
                           onClick={() => handleSaveLesson(pos.symbol)}
                           disabled={savingKey === key}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold min-h-[40px] sm:min-h-0 bg-rose-600 hover:bg-rose-700 text-white"
                         >
                           <Save className="w-3.5 h-3.5" />
                           {savingKey === key ? 'שומר...' : 'שמור לקח'}
@@ -612,7 +612,7 @@ export function YearEndReview({
       {/* ======================================================== */}
       {/* SECTION 2: Portfolio Cleanup Audit for 2027 + Stop-Loss  */}
       {/* ======================================================== */}
-      <section className="bg-white dark:bg-gray-800/80 rounded-3xl border border-gray-100 dark:border-gray-700/60 p-5 sm:p-6 space-y-4 shadow-xs">
+      <section className="bg-white dark:bg-gray-800/80 rounded-2xl sm:rounded-3xl border border-gray-100 dark:border-gray-700/60 p-4 sm:p-6 space-y-4 shadow-xs">
         <div>
           <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-blue-500" />
@@ -676,7 +676,7 @@ export function YearEndReview({
                       key={opt.id}
                       onClick={() => handleSaveAudit(h.symbol, h.name, opt.id)}
                       disabled={savingKey === `audit:${h.symbol}`}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold min-h-[40px] sm:min-h-0 border transition-colors ${
                         decision === opt.id
                           ? opt.activeCls
                           : 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
@@ -687,11 +687,11 @@ export function YearEndReview({
                   ))}
 
                   {/* Quick Stop-Loss Alert Triggers */}
-                  <div className="flex items-center gap-1.5 bg-gray-50 dark:bg-gray-800/80 p-1 rounded-xl border border-gray-200 dark:border-gray-700">
+                  <div className="flex flex-wrap items-center gap-1.5 bg-gray-50 dark:bg-gray-800/80 p-1.5 w-full sm:w-auto rounded-xl border border-gray-200 dark:border-gray-700">
                     <button
                       onClick={() => handleSaveAudit(h.symbol, h.name, 'stop_loss', stop5, true)}
                       title={`צור התראת ירידה מתחת ל-${stop5} ${h.currency}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-900/30"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold min-h-[40px] sm:min-h-0 text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-900/30"
                     >
                       <Bell className="w-3 h-3" />
                       SL -5%
@@ -699,7 +699,7 @@ export function YearEndReview({
                     <button
                       onClick={() => handleSaveAudit(h.symbol, h.name, 'stop_loss', stop10, true)}
                       title={`צור התראת ירידה מתחת ל-${stop10} ${h.currency}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-900/30"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold min-h-[40px] sm:min-h-0 text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-900/30"
                     >
                       <Bell className="w-3 h-3" />
                       SL -10%
@@ -710,12 +710,12 @@ export function YearEndReview({
                       placeholder={`מחיר (${h.currency})`}
                       value={customVal}
                       onChange={(e) => setCustomStopPrices((p) => ({ ...p, [h.symbol]: e.target.value }))}
-                      className="w-20 px-2 py-1 text-[11px] rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
+                      className="flex-1 min-w-[90px] sm:flex-none sm:w-20 min-h-[40px] sm:min-h-0 px-2 py-1 text-base sm:text-[11px] rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
                     />
                     {Number(customVal) > 0 && (
                       <button
                         onClick={() => handleSaveAudit(h.symbol, h.name, 'stop_loss', Number(customVal), true)}
-                        className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white hover:bg-slate-700"
+                        className="px-2 py-1 rounded-lg text-[11px] font-bold min-h-[40px] sm:min-h-0 bg-slate-800 text-white hover:bg-slate-700"
                       >
                         הצב
                       </button>
@@ -731,7 +731,7 @@ export function YearEndReview({
       {/* ======================================================== */}
       {/* SECTION 3: Israeli Tax-Loss + Step-Up Summary Card       */}
       {/* ======================================================== */}
-      <section className="bg-white dark:bg-gray-800/80 rounded-3xl border border-emerald-200/70 dark:border-emerald-800/50 p-5 sm:p-6 space-y-4 shadow-xs">
+      <section className="bg-white dark:bg-gray-800/80 rounded-2xl sm:rounded-3xl border border-emerald-200/70 dark:border-emerald-800/50 p-4 sm:p-6 space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
@@ -744,7 +744,7 @@ export function YearEndReview({
           </div>
           <button
             onClick={onJumpToTaxTab}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold min-h-[40px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-700 text-white self-start sm:self-auto"
           >
             פתח מחשבון קיזוז מס מלא
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -782,7 +782,7 @@ export function YearEndReview({
       {/* ======================================================== */}
       {/* SECTION 4: Passive ETF vs. Active Individual Stocks      */}
       {/* ======================================================== */}
-      <section className="bg-white dark:bg-gray-800/80 rounded-3xl border border-gray-100 dark:border-gray-700/60 p-5 sm:p-6 space-y-5 shadow-xs">
+      <section className="bg-white dark:bg-gray-800/80 rounded-2xl sm:rounded-3xl border border-gray-100 dark:border-gray-700/60 p-4 sm:p-6 space-y-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
@@ -794,9 +794,9 @@ export function YearEndReview({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 bg-gray-50 dark:bg-gray-900/60 px-3.5 py-2 rounded-2xl border border-gray-200 dark:border-gray-700">
-            <Sliders className="w-4 h-4 text-indigo-500" />
-            <span className="text-xs font-bold text-gray-600 dark:text-gray-300">יעד תעודות סל:</span>
+          <div className="flex items-center gap-2 w-full sm:w-auto bg-gray-50 dark:bg-gray-900/60 px-3.5 py-2 rounded-2xl border border-gray-200 dark:border-gray-700">
+            <Sliders className="w-4 h-4 text-indigo-500 shrink-0" />
+            <span className="text-xs font-bold text-gray-600 dark:text-gray-300 shrink-0">יעד תעודות סל:</span>
             <input
               type="range"
               min={20}
@@ -804,9 +804,9 @@ export function YearEndReview({
               step={5}
               value={targetEtfPercent}
               onChange={(e) => handleSaveTargetEtf(Number(e.target.value))}
-              className="w-24 accent-indigo-600"
+              className="flex-1 sm:w-24 h-8 accent-indigo-600"
             />
-            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 w-10 text-left">
+            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 w-10 text-left shrink-0">
               {targetEtfPercent}%
             </span>
           </div>
@@ -817,15 +817,23 @@ export function YearEndReview({
           <div className="h-7 w-full rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-700 flex">
             <div
               style={{ width: `${cs.etfPercentOfEquities}%` }}
-              className="bg-blue-600 h-full flex items-center justify-center text-[11px] font-black text-white transition-all"
+              className="bg-blue-600 h-full flex items-center justify-center text-[11px] font-black text-white transition-all overflow-hidden"
             >
-              {cs.etfPercentOfEquities >= 12 ? `${cs.etfPercentOfEquities}% תעודות סל (ETF)` : ''}
+              {cs.etfPercentOfEquities >= 12 && (
+                <span className="truncate px-1">
+                  {cs.etfPercentOfEquities}%<span className="hidden sm:inline"> תעודות סל (ETF)</span>
+                </span>
+              )}
             </div>
             <div
               style={{ width: `${cs.activePercentOfEquities}%` }}
-              className="bg-purple-600 h-full flex items-center justify-center text-[11px] font-black text-white transition-all"
+              className="bg-purple-600 h-full flex items-center justify-center text-[11px] font-black text-white transition-all overflow-hidden"
             >
-              {cs.activePercentOfEquities >= 12 ? `${cs.activePercentOfEquities}% מניות אקטיביות` : ''}
+              {cs.activePercentOfEquities >= 12 && (
+                <span className="truncate px-1">
+                  {cs.activePercentOfEquities}%<span className="hidden sm:inline"> מניות אקטיביות</span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -889,8 +897,8 @@ export function YearEndReview({
       {/* ======================================================== */}
       {/* SECTION 5: Account Security & 2FA Checklist for 2027     */}
       {/* ======================================================== */}
-      <section className="bg-white dark:bg-gray-800/80 rounded-3xl border border-gray-100 dark:border-gray-700/60 p-5 sm:p-6 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
+      <section className="bg-white dark:bg-gray-800/80 rounded-2xl sm:rounded-3xl border border-gray-100 dark:border-gray-700/60 p-4 sm:p-6 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
               <Lock className="w-5 h-5 text-amber-500" />
@@ -900,7 +908,7 @@ export function YearEndReview({
               הגנה מפני פישינג והשתלטות על חשבונות מסחר — סמן כל בדיקה שווידאת (נשמר עם תאריך אימות).
             </p>
           </div>
-          <span className="text-xs font-black px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <span className="text-xs font-black px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 self-start sm:self-auto shrink-0">
             {checkedSecurityCount}/{securityChecks.length} הושלמו
           </span>
         </div>
@@ -919,7 +927,7 @@ export function YearEndReview({
                 type="checkbox"
                 checked={item.checked}
                 onChange={() => handleToggleSecurity(item)}
-                className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
+                className="mt-0.5 w-5 h-5 accent-emerald-600 rounded shrink-0"
               />
               <div className="flex-1">
                 <div className="flex items-center gap-2 flex-wrap">

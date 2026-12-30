@@ -35,7 +35,7 @@ export function DividendAnalytics({ data, isLoading }: DividendAnalyticsProps) {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[1, 2, 3].map(i => (
             <div key={i} className="h-24 bg-gray-100 dark:bg-gray-800 rounded-lg animate-pulse" />
           ))}
@@ -88,15 +88,18 @@ export function DividendAnalytics({ data, isLoading }: DividendAnalyticsProps) {
       {chartData.length > 0 && (
         <Card title="דיבידנדים לפי חודש">
           <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+            <BarChart data={chartData} margin={{ top: 10, right: 4, left: -10, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.3} />
-              <XAxis 
-                dataKey="monthLabel" 
+              <XAxis
+                dataKey="monthLabel"
+                interval="preserveStartEnd"
+                minTickGap={24}
                 tick={{ fill: '#9CA3AF', fontSize: 11 }}
                 tickLine={{ stroke: '#4B5563' }}
                 axisLine={{ stroke: '#4B5563' }}
               />
-              <YAxis 
+              <YAxis
+                width={44}
                 tick={{ fill: '#9CA3AF', fontSize: 11 }}
                 tickLine={{ stroke: '#4B5563' }}
                 axisLine={{ stroke: '#4B5563' }}
@@ -124,24 +127,24 @@ export function DividendAnalytics({ data, isLoading }: DividendAnalyticsProps) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-gray-700">
-                  <th className="text-right py-3 px-4 font-semibold text-gray-600 dark:text-gray-300">נייר</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600 dark:text-gray-300">תשלומים</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600 dark:text-gray-300">סה״כ</th>
+                  <th className="text-right py-3 px-2.5 sm:px-4 font-semibold text-gray-600 dark:text-gray-300">נייר</th>
+                  <th className="text-left py-3 px-2.5 sm:px-4 font-semibold text-gray-600 dark:text-gray-300">תשלומים</th>
+                  <th className="text-left py-3 px-2.5 sm:px-4 font-semibold text-gray-600 dark:text-gray-300">סה״כ</th>
                 </tr>
               </thead>
               <tbody>
                 {data.bySymbol.map((item) => (
                   <tr key={item.symbol} className="border-b border-gray-100 dark:border-gray-800">
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-2.5 sm:px-4">
                       <div>
                         <span className="font-medium text-gray-900 dark:text-white">{item.symbol}</span>
                         {item.name && (
-                          <p className="text-xs text-gray-500 dark:text-gray-400">{item.name}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[140px] sm:max-w-none">{item.name}</p>
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-gray-600 dark:text-gray-300">{item.count}</td>
-                    <td className="py-3 px-4 font-medium text-green-600 dark:text-green-400">
+                    <td className="py-3 px-2.5 sm:px-4 text-left text-gray-600 dark:text-gray-300">{item.count}</td>
+                    <td className="py-3 px-2.5 sm:px-4 text-left font-medium text-green-600 dark:text-green-400">
                       {formatCurrency(item.total)}
                     </td>
                   </tr>

@@ -96,18 +96,18 @@ export function AlertsList() {
   return (
     <div className="space-y-6">
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-gray-900 dark:text-white">{alerts.length}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">סה״כ התראות</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{alerts.length}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">סה״כ התראות</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-green-600">{activeAlerts.length}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">התראות פעילות</p>
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-green-600">{activeAlerts.length}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">התראות פעילות</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-blue-600">{alerts.filter(a => a.triggeredAt).length}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">הופעלו</p>
+        <div className="col-span-2 md:col-span-1 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-blue-600">{alerts.filter(a => a.triggeredAt).length}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">הופעלו</p>
         </div>
       </div>
 
@@ -152,17 +152,18 @@ export function AlertsList() {
             {alerts.map((alert) => (
               <div
                 key={alert.id}
-                className={`flex items-center justify-between p-4 rounded-lg border transition-colors ${
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border transition-colors ${
                   alert.isActive
                     ? 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700'
                     : 'bg-gray-50 dark:bg-gray-900 border-gray-100 dark:border-gray-800 opacity-60'
                 }`}
               >
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3 min-w-0">
                   {/* Toggle */}
                   <button
                     onClick={() => handleToggle(alert)}
-                    className={`relative w-12 h-6 rounded-full transition-colors ${
+                    aria-label={alert.isActive ? 'השבת התראה' : 'הפעל התראה'}
+                    className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${
                       alert.isActive ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
                     }`}
                   >
@@ -174,22 +175,22 @@ export function AlertsList() {
                   </button>
 
                   {/* Info */}
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-gray-900 dark:text-white">
                         {alert.symbol}
                       </span>
                       {alert.name && (
-                        <span className="text-sm text-gray-500 dark:text-gray-400">
+                        <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 truncate">
                           {alert.name}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 mt-1">
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${typeColors[alert.type]}`}>
                         {typeLabels[alert.type]}
                       </span>
-                      <span className="text-sm text-gray-600 dark:text-gray-300">
+                      <span className="text-sm text-gray-600 dark:text-gray-300" dir="ltr">
                         {alert.type === 'percent_change'
                           ? `${alert.percentChange}%`
                           : `$${alert.targetPrice?.toFixed(2)}`}
@@ -198,9 +199,9 @@ export function AlertsList() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 dark:border-gray-700/60 shrink-0">
                   {/* Status */}
-                  {alert.triggeredAt && (
+                  {alert.triggeredAt ? (
                     <div className="text-right">
                       <span className="text-xs text-green-600 dark:text-green-400 font-medium">
                         הופעל
@@ -209,12 +210,17 @@ export function AlertsList() {
                         {formatDate(alert.triggeredAt)}
                       </p>
                     </div>
+                  ) : (
+                    <span className="sm:hidden text-xs text-gray-400">
+                      {alert.isActive ? 'פעילה' : 'מושבתת'}
+                    </span>
                   )}
 
                   {/* Delete */}
                   <button
                     onClick={() => handleDeleteClick(alert)}
-                    className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                    aria-label="מחק התראה"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

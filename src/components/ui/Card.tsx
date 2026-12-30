@@ -14,13 +14,13 @@ interface CardProps {
 export function Card({ children, className = '', title, subtitle, action }: CardProps) {
   return (
     <div
-      className={`bg-white dark:bg-gray-900 rounded-3xl shadow-xs border border-gray-100 dark:border-gray-800 overflow-hidden ${className}`}
+      className={`bg-white dark:bg-gray-900 rounded-2xl sm:rounded-3xl shadow-xs border border-gray-100 dark:border-gray-800 overflow-hidden ${className}`}
     >
       {(title || action) && (
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 dark:border-gray-800">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6 sm:py-5 border-b border-gray-100 dark:border-gray-800">
+          <div className="min-w-0">
             {title && (
-              <h3 className="text-base font-black text-gray-900 dark:text-white tracking-tight">
+              <h3 className="text-sm sm:text-base font-black text-gray-900 dark:text-white tracking-tight">
                 {title}
               </h3>
             )}
@@ -30,10 +30,10 @@ export function Card({ children, className = '', title, subtitle, action }: Card
               </p>
             )}
           </div>
-          {action && <div>{action}</div>}
+          {action && <div className="shrink-0">{action}</div>}
         </div>
       )}
-      <div className="p-5 sm:p-6">{children}</div>
+      <div className="p-4 sm:p-6">{children}</div>
     </div>
   );
 }
@@ -60,11 +60,11 @@ export function StatCard({
 }: StatCardProps) {
   return (
     <div
-      className={`bg-white dark:bg-gray-900 rounded-3xl p-5 shadow-xs border border-gray-100 dark:border-gray-800 hover:shadow-md hover:border-gray-200 dark:hover:border-gray-700 transition-all flex flex-col justify-between ${className}`}
+      className={`bg-white dark:bg-gray-900 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-xs border border-gray-100 dark:border-gray-800 hover:shadow-md hover:border-gray-200 dark:hover:border-gray-700 transition-all flex flex-col justify-between ${className}`}
     >
       {/* Top Label */}
-      <div className="text-xs font-bold text-gray-400 dark:text-gray-400 mb-3 flex items-center justify-between">
-        <span>{title}</span>
+      <div className="text-xs font-bold text-gray-400 dark:text-gray-400 mb-2.5 sm:mb-3 flex items-center justify-between gap-2">
+        <span className="truncate">{title}</span>
         {icon && (
           <div className="w-8 h-8 rounded-xl bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-200 flex items-center justify-center shrink-0 text-sm">
             {icon}
@@ -73,13 +73,13 @@ export function StatCard({
       </div>
 
       {/* Value & Info Row */}
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <div className="text-2xl font-black tracking-tight text-gray-900 dark:text-white">
+      <div className="flex flex-wrap items-end justify-between gap-2 sm:gap-3">
+        <div className="min-w-0">
+          <div className="text-xl sm:text-2xl font-black tracking-tight text-gray-900 dark:text-white break-words">
             {value}
           </div>
           {subtitle && (
-            <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium">
+            <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium break-words">
               {subtitle}
             </div>
           )}

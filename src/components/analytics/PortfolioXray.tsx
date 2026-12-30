@@ -150,7 +150,7 @@ export function PortfolioXray({ stats, isLoading }: PortfolioXrayProps) {
       )}
 
       {/* Underlying Companies Look-Through X-Ray */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
         <div>
           <h3 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
             <Building2 className="w-5 h-5 text-blue-500" />
@@ -221,13 +221,13 @@ export function PortfolioXray({ stats, isLoading }: PortfolioXrayProps) {
                     {c.sources.map((src) => (
                       <div
                         key={`${c.companyKey}-${src.holdingSymbol}`}
-                        className="flex items-center justify-between text-xs py-1"
+                        className="flex items-center justify-between gap-2 text-xs py-1"
                       >
-                        <span className="text-gray-700 dark:text-gray-300">
+                        <span className="text-gray-700 dark:text-gray-300 min-w-0 truncate">
                           <strong>{src.holdingSymbol}</strong> ({src.holdingName}) —{' '}
                           {src.isDirect ? 'החזקה ישירה (100%)' : `משקל בקרן ~${src.weightInHoldingPercent}%`}
                         </span>
-                        <span className="font-bold text-gray-900 dark:text-white">
+                        <span className="font-bold text-gray-900 dark:text-white shrink-0">
                           {fmtILS(src.contributedValueILS)}
                         </span>
                       </div>
@@ -241,7 +241,7 @@ export function PortfolioXray({ stats, isLoading }: PortfolioXrayProps) {
       </div>
 
       {/* Internal Fund Fees (TER) X-Ray Table */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
         <div>
           <h3 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
             <Percent className="w-5 h-5 text-amber-500" />
@@ -252,8 +252,8 @@ export function PortfolioXray({ stats, isLoading }: PortfolioXrayProps) {
           </p>
         </div>
 
-        <div className="overflow-x-auto -mx-4 sm:mx-0">
-          <table className="w-full text-right text-xs">
+        <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+          <table className="w-full min-w-[740px] text-right text-xs">
             <thead>
               <tr className="border-b border-gray-100 dark:border-gray-700/60 text-gray-400 font-semibold">
                 <th className="py-2.5 px-3">נייר / קרן</th>

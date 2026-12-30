@@ -68,24 +68,24 @@ export function TradingJournal({ stats, isLoading }: TradingJournalProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Top Winner */}
         {stats.topWinner && (
-          <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/40 dark:from-emerald-950/30 dark:to-emerald-900/10 rounded-3xl p-6 border border-emerald-200/60 dark:border-emerald-800/40 shadow-xs">
+          <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/40 dark:from-emerald-950/30 dark:to-emerald-900/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-emerald-200/60 dark:border-emerald-800/40 shadow-xs">
             <div className="flex items-center gap-2 mb-3">
               <Trophy className="w-6 h-6 text-amber-500" />
               <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-300">
                 העסקה הכי רווחית אי פעם (Top Winner)
               </h3>
             </div>
-            <div className="flex items-baseline justify-between mt-2">
-              <div>
-                <p className="text-2xl font-black text-gray-900 dark:text-white">
+            <div className="flex items-baseline justify-between gap-3 flex-wrap mt-2">
+              <div className="min-w-0">
+                <p className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white truncate">
                   {stats.topWinner.symbol}
                 </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
                   {stats.topWinner.name}
                 </p>
               </div>
-              <div className="text-left">
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+              <div className="text-left shrink-0">
+                <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
                   +{maskAmount(formatILS(stats.topWinner.profitILS))}
                 </p>
                 <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -98,24 +98,24 @@ export function TradingJournal({ stats, isLoading }: TradingJournalProps) {
 
         {/* Biggest Loss */}
         {stats.biggestLoss && (
-          <div className="bg-gradient-to-br from-rose-50 to-rose-100/40 dark:from-rose-950/30 dark:to-rose-900/10 rounded-3xl p-6 border border-rose-200/60 dark:border-rose-800/40 shadow-xs">
+          <div className="bg-gradient-to-br from-rose-50 to-rose-100/40 dark:from-rose-950/30 dark:to-rose-900/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-rose-200/60 dark:border-rose-800/40 shadow-xs">
             <div className="flex items-center gap-2 mb-3">
               <AlertTriangle className="w-6 h-6 text-rose-500" />
               <h3 className="text-sm font-bold text-rose-900 dark:text-rose-300">
                 ההפסד הגדול ביותר שמומש (Biggest Loss)
               </h3>
             </div>
-            <div className="flex items-baseline justify-between mt-2">
-              <div>
-                <p className="text-2xl font-black text-gray-900 dark:text-white">
+            <div className="flex items-baseline justify-between gap-3 flex-wrap mt-2">
+              <div className="min-w-0">
+                <p className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white truncate">
                   {stats.biggestLoss.symbol}
                 </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
                   {stats.biggestLoss.name}
                 </p>
               </div>
-              <div className="text-left">
-                <p className="text-2xl font-black text-rose-600 dark:text-rose-400">
+              <div className="text-left shrink-0">
+                <p className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400">
                   -{maskAmount(formatILS(stats.biggestLoss.lossILS))}
                 </p>
                 <p className="text-xs font-bold text-rose-700 dark:text-rose-300">

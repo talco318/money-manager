@@ -189,16 +189,17 @@ export function SettingsPage() {
         {/* Notifications */}
         <Card title="התראות" subtitle="הגדרות התראות המערכת">
           <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
-              <div>
+            <div className="flex items-center justify-between gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+              <div className="min-w-0">
                 <p className="font-medium text-gray-900 dark:text-white">התראות מחיר</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
                   קבל התראה כשמחיר נייר מגיע ליעד
                 </p>
               </div>
               <button
                 onClick={() => handleSettingChange('notificationsEnabled', !settings?.notificationsEnabled)}
-                className={`relative w-12 h-6 rounded-full transition-colors ${
+                aria-label="הפעל או השבת התראות מחיר"
+                className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${
                   settings?.notificationsEnabled ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
                 }`}
                 disabled={isSaving}

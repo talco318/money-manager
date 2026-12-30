@@ -122,26 +122,26 @@ export function TransactionsList() {
   return (
     <div className="space-y-6">
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.total}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">סה״כ עסקאות</p>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-4">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{stats.total}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">סה״כ עסקאות</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-green-600">{stats.buys}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">קניות</p>
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-green-600">{stats.buys}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">קניות</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-red-600">{stats.sells}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">מכירות</p>
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-red-600">{stats.sells}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">מכירות</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-purple-600">{stats.dividends}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">דיבידנדים</p>
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-purple-600">{stats.dividends}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">דיבידנדים</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 text-center">
-          <p className="text-2xl font-bold text-blue-600">{stats.deposits}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">הפקדות</p>
+        <div className="col-span-2 md:col-span-1 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 text-center">
+          <p className="text-xl sm:text-2xl font-bold text-blue-600">{stats.deposits}</p>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">הפקדות</p>
         </div>
       </div>
 
@@ -241,7 +241,69 @@ export function TransactionsList() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto" dir="rtl">
+          <>
+            {/* Mobile Cards View */}
+            <div className="md:hidden space-y-2.5">
+              {filteredTransactions.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${typeColors[tx.type] || typeColors.fee}`}>
+                        {typeLabels[tx.type] || tx.type}
+                      </span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        {formatDate(tx.date)}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteClick(tx)}
+                      className="min-w-[40px] min-h-[40px] -mt-1.5 -ml-1.5 flex items-center justify-center text-red-600 hover:text-red-800 dark:text-red-400 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                      title="מחק עסקה"
+                      aria-label="מחק עסקה"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-2 mt-1.5">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-gray-900 dark:text-white truncate">
+                        {tx.symbol || tx.name || '-'}
+                      </p>
+                      {tx.name && tx.symbol && tx.name !== tx.symbol && (
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                          {tx.name}
+                        </p>
+                      )}
+                      {(tx.quantity || tx.price) && (
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1" dir="ltr">
+                          {tx.quantity ? formatNumber(tx.quantity, tx.quantity % 1 === 0 ? 0 : 4) : '-'} × {tx.price ? formatCurrency(tx.price, tx.currency) : '-'}
+                          {tx.commission ? ` (עמלה ${formatCurrency(tx.commission, tx.currency)})` : ''}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-left shrink-0">
+                      <p className="text-sm font-black text-gray-900 dark:text-white" dir="ltr">
+                        {formatCurrency(tx.totalAmountUSD, 'USD')}
+                      </p>
+                      {tx.totalAmountILS && (
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400" dir="ltr">
+                          ₪{formatNumber(tx.totalAmountILS)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto" dir="rtl">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-gray-700">
@@ -313,6 +375,7 @@ export function TransactionsList() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
 
@@ -342,11 +405,11 @@ export function TransactionsList() {
           <p className="text-sm text-red-600 dark:text-red-400">
             שים לב: פעולה זו תעדכן גם את האחזקות שלך ואינה ניתנת לביטול.
           </p>
-          <div className="flex gap-3 justify-end">
-            <Button variant="secondary" onClick={() => setDeleteModalOpen(false)}>
+          <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 justify-end">
+            <Button variant="secondary" onClick={() => setDeleteModalOpen(false)} className="w-full sm:w-auto">
               ביטול
             </Button>
-            <Button variant="danger" onClick={handleConfirmDelete} disabled={isDeleting}>
+            <Button variant="danger" onClick={handleConfirmDelete} disabled={isDeleting} className="w-full sm:w-auto">
               {isDeleting ? 'מוחק...' : 'מחק עסקה'}
             </Button>
           </div>
@@ -366,11 +429,11 @@ export function TransactionsList() {
           <p className="text-sm text-red-600 dark:text-red-400 font-medium">
             ⚠️ פעולה זו תמחק את כל העסקאות והאחזקות ואינה ניתנת לביטול!
           </p>
-          <div className="flex gap-3 justify-end">
-            <Button variant="secondary" onClick={() => setDeleteAllModalOpen(false)}>
+          <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 justify-end">
+            <Button variant="secondary" onClick={() => setDeleteAllModalOpen(false)} className="w-full sm:w-auto">
               ביטול
             </Button>
-            <Button variant="danger" onClick={handleDeleteAll} disabled={isDeleting}>
+            <Button variant="danger" onClick={handleDeleteAll} disabled={isDeleting} className="w-full sm:w-auto">
               {isDeleting ? 'מוחק...' : 'מחק הכל'}
             </Button>
           </div>

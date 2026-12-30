@@ -161,47 +161,49 @@ export function StressTesting({ stats, isLoading }: StressTestingProps) {
 
       {/* Category Filter Tabs */}
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
-          <button
-            onClick={() => setFilterCategory('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterCategory === 'all'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            כל התרחישים
-          </button>
-          <button
-            onClick={() => setFilterCategory('historical')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterCategory === 'historical'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            משברים היסטוריים
-          </button>
-          <button
-            onClick={() => setFilterCategory('macro')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterCategory === 'macro'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            זעזועי מאקרו ומט"ח
-          </button>
-          <button
-            onClick={() => setFilterCategory('bull')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              filterCategory === 'bull'
-                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
-            }`}
-          >
-            תרחיש שורי
-          </button>
+        <div className="overflow-x-auto no-scrollbar max-w-full">
+          <div className="flex gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-max">
+            <button
+              onClick={() => setFilterCategory('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterCategory === 'all'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              כל התרחישים
+            </button>
+            <button
+              onClick={() => setFilterCategory('historical')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterCategory === 'historical'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              משברים היסטוריים
+            </button>
+            <button
+              onClick={() => setFilterCategory('macro')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterCategory === 'macro'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              זעזועי מאקרו ומט"ח
+            </button>
+            <button
+              onClick={() => setFilterCategory('bull')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap min-h-[44px] sm:min-h-0 transition-all ${
+                filterCategory === 'bull'
+                  ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
+              }`}
+            >
+              תרחיש שורי
+            </button>
+          </div>
         </div>
 
         <p className="text-xs text-gray-400">
@@ -274,10 +276,10 @@ export function StressTesting({ stats, isLoading }: StressTestingProps) {
 
       {/* Selected Scenario Deep-Dive Section */}
       {selectedScenario && (
-        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-5">
+        <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-gray-700">
             <div>
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center flex-wrap gap-2 mb-1">
                 <h3 className="text-lg font-black text-gray-900 dark:text-white">
                   ניתוח עומק: {selectedScenario.title}
                 </h3>
@@ -288,7 +290,7 @@ export function StressTesting({ stats, isLoading }: StressTestingProps) {
               </p>
             </div>
 
-            <div className="flex items-center gap-4 bg-gray-50 dark:bg-gray-900/50 px-4 py-2.5 rounded-xl self-start sm:self-auto">
+            <div className="flex items-center justify-between sm:justify-start gap-4 w-full sm:w-auto bg-gray-50 dark:bg-gray-900/50 px-4 py-2.5 rounded-xl self-start sm:self-auto">
               <div>
                 <span className="text-[10px] text-gray-400 block">שווי תיק לאחר התרחיש</span>
                 <span className="text-base font-black text-gray-900 dark:text-white">
@@ -330,8 +332,8 @@ export function StressTesting({ stats, isLoading }: StressTestingProps) {
               השפעה מפורטת לפי נכסים בתיק
             </h4>
 
-            <div className="overflow-x-auto -mx-2 sm:mx-0">
-              <table className="w-full text-right text-xs">
+            <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+              <table className="w-full min-w-[560px] text-right text-xs">
                 <thead>
                   <tr className="border-b border-gray-100 dark:border-gray-700/60 text-gray-400 font-semibold">
                     <th className="py-2.5 px-3">נכס / נייר ערך</th>

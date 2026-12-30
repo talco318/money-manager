@@ -20,7 +20,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           className={`
-            w-full px-3 py-2 
+            w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0
+            text-base sm:text-sm
             bg-white dark:bg-gray-800 
             border rounded-lg
             text-gray-900 dark:text-white

@@ -87,13 +87,13 @@ export function AnalyticsPage() {
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-black text-gray-900 dark:text-white">
+          <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white">
             מודיעין ותובנות פיננסיות
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            ארביטראז' מדד בקרנות כספיות, בוחן החלטות ו-FOMO, מדדי שארפ, סימולציות קיצון ופירוק מט"ח
+            ארביטראז&apos; מדד בקרנות כספיות, בוחן החלטות ו-FOMO, מדדי שארפ, סימולציות קיצון ופירוק מט&quot;ח
           </p>
         </div>
 
@@ -102,16 +102,35 @@ export function AnalyticsPage() {
           size="sm"
           onClick={handleRefresh}
           disabled={isLoading}
-          className="rounded-xl flex items-center gap-1.5 self-end sm:self-auto cursor-pointer"
+          className="w-full sm:w-auto rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           {isLoading ? 'מרענן...' : 'רענן תובנות'}
         </Button>
       </div>
 
+      {/* Mobile Quick Module Picker */}
+      <div className="md:hidden">
+        <label htmlFor="analytics-tab-select" className="sr-only">
+          בחר מודול אנליטיקה
+        </label>
+        <select
+          id="analytics-tab-select"
+          value={activeTab}
+          onChange={(e) => setActiveTab(e.target.value as Tab)}
+          className="w-full min-h-[44px] px-3.5 py-2.5 text-base font-bold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl text-gray-900 dark:text-white shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          {tabs.map((tab) => (
+            <option key={tab.id} value={tab.id}>
+              {tab.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Scrollable Tabs Bar */}
-      <div className="overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-        <div className="flex gap-2 p-1.5 bg-gray-100 dark:bg-gray-800/80 rounded-2xl w-max sm:w-auto">
+      <div className="overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
+        <div className="flex gap-1.5 sm:gap-2 p-1.5 bg-gray-100 dark:bg-gray-800/80 rounded-2xl w-max">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -119,13 +138,13 @@ export function AnalyticsPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
                   isActive
                     ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600 dark:text-blue-400' : ''}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600 dark:text-blue-400' : ''}`} />
                 {tab.label}
               </button>
             );

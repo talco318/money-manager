@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
@@ -29,6 +29,20 @@ interface AppSidebarProps {
 export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   const navSections = [
     {
@@ -77,9 +91,9 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
       {/* Sidebar Container */}
       <aside
         className={`
-          fixed lg:static top-0 right-0 z-50 h-full lg:h-auto
-          w-72 bg-white dark:bg-gray-900 rounded-none lg:rounded-3xl p-5 shadow-sm border-l lg:border border-gray-100 dark:border-gray-800
-          flex flex-col justify-between shrink-0 min-h-[calc(100vh-3.5rem)]
+          fixed lg:static top-0 right-0 z-50 h-dvh lg:h-auto overflow-y-auto overscroll-contain lg:overflow-visible
+          w-72 max-w-[85vw] bg-white dark:bg-gray-900 rounded-none lg:rounded-3xl p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:p-5 shadow-sm border-l lg:border border-gray-100 dark:border-gray-800
+          flex flex-col justify-between shrink-0 lg:min-h-[calc(100vh-3.5rem)]
           transition-transform duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
         `}
@@ -105,7 +119,7 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
             {/* Mobile close button */}
             <button
               onClick={onClose}
-              className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0"
               aria-label="סגור תפריט"
             >
               <X className="w-5 h-5" />

@@ -239,7 +239,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
 
       {/* Active Arbitrage Hero Banner (ONLY when real arbitrage exists!) */}
       {stats.activeOpportunitiesCount > 0 && (
-        <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-md">
+        <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-md">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div className="space-y-2 max-w-2xl">
               <div className="flex items-center gap-2">
@@ -269,14 +269,14 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
       )}
 
       {/* Manual External Money Market Funds Entry Panel */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h4 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
               <span>מעקב Lots בקרנות כספיות שקליות (כולל בנק דיסקונט / חיצוני)</span>
               <button
                 onClick={() => setShowExplanation(!showExplanation)}
-                className="text-gray-400 hover:text-blue-500 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors cursor-pointer shrink-0"
                 title="כיצד עובד כלל המדד הידוע (ה-15 לחודש)?"
               >
                 <HelpCircle className="w-4 h-4" />
@@ -290,7 +290,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
           <button
             type="button"
             onClick={() => setShowAddForm(!showAddForm)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{showAddForm ? 'סגור טופס' : 'הוסף קרן כספית (דיסקונט / אחר)'}</span>
@@ -325,7 +325,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                     key={p.fundNumber}
                     type="button"
                     onClick={() => applyPreset(p)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
                       fundNumber === p.fundNumber
                         ? 'bg-blue-600 text-white border-blue-600'
                         : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-blue-400'
@@ -346,7 +346,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                   type="text"
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-xl text-base sm:text-xs min-h-[44px] sm:min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
                   placeholder="בנק דיסקונט"
                 />
               </div>
@@ -359,7 +359,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                   type="text"
                   value={fundName}
                   onChange={(e) => setFundName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-xl text-base sm:text-xs min-h-[44px] sm:min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
                   placeholder="איילון כספית"
                   required
                 />
@@ -373,7 +373,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                   type="text"
                   value={fundNumber}
                   onChange={(e) => setFundNumber(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-xl text-base sm:text-xs min-h-[44px] sm:min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
                   placeholder="5117700"
                 />
               </div>
@@ -386,7 +386,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                   type="date"
                   value={buyDate}
                   onChange={(e) => setBuyDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-xl text-base sm:text-xs min-h-[44px] sm:min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
                   required
                 />
               </div>
@@ -400,7 +400,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                   step="0.01"
                   value={investedAmountILS}
                   onChange={(e) => setInvestedAmountILS(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-xl text-base sm:text-xs min-h-[44px] sm:min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
                   placeholder="למשל 21000"
                   required
                 />
@@ -415,7 +415,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                   step="0.01"
                   value={currentValueILS}
                   onChange={(e) => setCurrentValueILS(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
+                  className="w-full px-3 py-2 rounded-xl text-base sm:text-xs min-h-[44px] sm:min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white"
                   placeholder="למשל 21444.65"
                   required
                 />
@@ -424,12 +424,12 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-4 flex-wrap">
-                <label className="inline-flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 min-h-[44px] text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeInNetWorth}
                     onChange={(e) => setIncludeInNetWorth(e.target.checked)}
-                    className="rounded accent-blue-600"
+                    className="w-5 h-5 rounded accent-blue-600"
                   />
                   <span>כלול בשווי ההון הכולל (Net Worth) ובחשיפות</span>
                 </label>
@@ -440,7 +440,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                     step="0.01"
                     value={managementFeePct}
                     onChange={(e) => setManagementFeePct(e.target.value)}
-                    className="w-16 px-2 py-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white"
+                    className="w-20 sm:w-16 px-2 py-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-base sm:text-xs min-h-[44px] sm:min-h-0 text-gray-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -448,7 +448,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
               <button
                 type="submit"
                 disabled={isSaving}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition-colors disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isSaving ? 'שומר ומחשב מול למ"ס...' : 'שמור וחשב ארביטראז\''}
               </button>
@@ -460,8 +460,8 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
 
         {/* Lots Table or Clean Empty State */}
         {stats.lots.length > 0 ? (
-          <div className="overflow-x-auto -mx-4 sm:mx-0">
-            <table className="w-full text-right text-xs">
+          <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+            <table className="w-full min-w-[820px] text-right text-xs">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700/60 text-gray-400 font-semibold">
                   <th className="py-2.5 px-3">קרן כספית / מוסד</th>
@@ -550,7 +550,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                           type="button"
                           onClick={() => handleDeleteLot(lot.manualLotId)}
                           disabled={deletingId === lot.manualLotId}
-                          className="p-1.5 text-gray-400 hover:text-rose-500 transition-colors cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-400 hover:text-rose-500 transition-colors cursor-pointer"
                           title="מחק שכבה"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -577,10 +577,10 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
 
       {/* What-If CPI Simulator (when lots exist) */}
       {stats.lots.length > 0 && (
-        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                 <Sliders className="w-4 h-4" />
               </div>
               <div>
@@ -592,7 +592,7 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
                 </p>
               </div>
             </div>
-            <div className="text-left">
+            <div className="text-right sm:text-left">
               <span className="text-[10px] text-gray-400 block">מגן מס חזוי בתרחיש</span>
               <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
                 {formatILS(totalSimulatedShield)}
@@ -616,14 +616,14 @@ export function CpiTaxShield({ stats, onDataChanged }: CpiTaxShieldProps) {
               step={0.05}
               value={simulatedCpiHike}
               onChange={(e) => setSimulatedCpiHike(parseFloat(e.target.value))}
-              className="w-full accent-blue-600 cursor-pointer"
+              className="w-full h-8 accent-blue-600 cursor-pointer"
             />
           </div>
         </div>
       )}
 
       {/* Step-by-Step Guide */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
         <h4 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-500" />
           <span>מדריך ביצוע והמלצות מס פרקטיות</span>

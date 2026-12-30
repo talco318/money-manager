@@ -71,7 +71,7 @@ export function BiometricLockScreen() {
   if (!isLocked) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 bg-slate-950/95 backdrop-blur-2xl text-white select-none animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 py-8 overflow-y-auto bg-slate-950/95 backdrop-blur-2xl text-white select-none animate-in fade-in duration-300">
       <div className="w-full max-w-sm flex flex-col items-center text-center space-y-6">
         {/* Shield / Logo */}
         <div className="relative">

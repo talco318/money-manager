@@ -29,13 +29,13 @@ export function ChartsPage() {
   return (
     <div className="space-y-6">
       {/* Controls */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex-1 sm:flex-none sm:w-44 min-w-[140px]">
           <Select
             value={period}
             onChange={(e) => setPeriod(e.target.value as Period)}
             options={periodOptions}
-            className="w-40"
+            className="w-full"
           />
         </div>
         <Button variant="outline" size="sm" onClick={refresh} disabled={isLoading}>

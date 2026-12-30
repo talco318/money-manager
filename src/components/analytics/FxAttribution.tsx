@@ -226,14 +226,14 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
       {/* Visual Return Attribution Bar & Currency Allocation */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Breakdown Card */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <h4 className="text-sm font-black text-gray-900 dark:text-white">
               פירוק מקורות הרווח בתיק (Brinson Decomposition)
             </h4>
             <button
               onClick={() => setShowFormulaInfo(!showFormulaInfo)}
-              className="text-gray-400 hover:text-blue-500 transition-colors"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors shrink-0"
               title="מידע על נוסחת החישוב"
             >
               <HelpCircle className="w-4 h-4" />
@@ -261,11 +261,11 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
           <div className="space-y-3 pt-1">
             {/* Asset Alpha Row */}
             <div>
-              <div className="flex justify-between text-xs font-bold mb-1">
+              <div className="flex justify-between items-center gap-2 flex-wrap text-xs font-bold mb-1">
                 <span className="text-blue-600 dark:text-blue-400">
                   צמיחת מניות / קרנות נטו (Asset Return)
                 </span>
-                <span className="text-gray-900 dark:text-white">
+                <span className="text-gray-900 dark:text-white shrink-0">
                   {formatILS(stats.assetAlphaILS)} ({formatPercent(stats.assetAlphaPercent)})
                 </span>
               </div>
@@ -289,7 +289,7 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
 
             {/* FX Row */}
             <div>
-              <div className="flex justify-between text-xs font-bold mb-1">
+              <div className="flex justify-between items-center gap-2 flex-wrap text-xs font-bold mb-1">
                 <span
                   className={
                     isFxPositive
@@ -299,7 +299,7 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
                 >
                   השפעת תנודת שער החליפין (USD/ILS)
                 </span>
-                <span className="text-gray-900 dark:text-white">
+                <span className="text-gray-900 dark:text-white shrink-0">
                   {formatILS(stats.fxImpactILS)} ({formatPercent(stats.fxImpactPercent)})
                 </span>
               </div>
@@ -326,12 +326,12 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
         </div>
 
         {/* Currency Allocation Bar Card */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h4 className="text-sm font-black text-gray-900 dark:text-white">
               התפלגות חשיפת מטבע בפועל
             </h4>
-            <span className="text-xs text-gray-400">לפי שווי שוק נוכחי</span>
+            <span className="text-xs text-gray-400 shrink-0">לפי שווי שוק נוכחי</span>
           </div>
 
           <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -354,7 +354,7 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
               </div>
             </div>
 
-            <div className="flex justify-between items-center text-xs font-bold pt-1">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-xs font-bold pt-1">
               <div className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-indigo-500 inline-block" />
                 <span className="text-gray-700 dark:text-gray-300">
@@ -373,7 +373,7 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
       </div>
 
       {/* Holdings Detailed Table */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
+      <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700/60 shadow-xs">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h4 className="text-base font-black text-gray-900 dark:text-white">
@@ -385,8 +385,8 @@ export function FxAttribution({ stats, isLoading }: FxAttributionProps) {
           </div>
         </div>
 
-        <div className="overflow-x-auto -mx-4 sm:mx-0">
-          <table className="w-full text-right text-xs">
+        <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+          <table className="w-full min-w-[680px] text-right text-xs">
             <thead>
               <tr className="border-b border-gray-100 dark:border-gray-700/60 text-gray-400 font-semibold">
                 <th className="py-2.5 px-3">נכס / נייר ערך</th>

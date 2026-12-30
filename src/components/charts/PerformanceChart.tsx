@@ -45,17 +45,20 @@ export function PerformanceChart({ data, isLoading }: PerformanceChartProps) {
   }
 
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <LineChart data={data} margin={{ top: 10, right: 30, left: 10, bottom: 5 }}>
+    <ResponsiveContainer width="100%" height={280}>
+      <LineChart data={data} margin={{ top: 10, right: 8, left: -12, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.3} />
         <XAxis 
           dataKey="date" 
-          tick={{ fill: '#9CA3AF', fontSize: 11 }}
+          tick={{ fill: '#9CA3AF', fontSize: 10 }}
           tickLine={{ stroke: '#4B5563' }}
           axisLine={{ stroke: '#4B5563' }}
+          interval="preserveStartEnd"
+          minTickGap={24}
         />
         <YAxis 
-          tick={{ fill: '#9CA3AF', fontSize: 11 }}
+          width={44}
+          tick={{ fill: '#9CA3AF', fontSize: 10 }}
           tickLine={{ stroke: '#4B5563' }}
           axisLine={{ stroke: '#4B5563' }}
           tickFormatter={(value) => `\u200E${value >= 0 ? '+' : ''}${value.toFixed(0)}%`}

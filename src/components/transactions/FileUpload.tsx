@@ -170,7 +170,7 @@ export function FileUpload({ onImportComplete }: FileUploadProps) {
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
         className={`
-          relative border-2 border-dashed rounded-xl p-8 text-center cursor-pointer
+          relative border-2 border-dashed rounded-xl p-5 sm:p-8 text-center cursor-pointer
           transition-all duration-200
           ${isDragging
             ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
@@ -217,12 +217,12 @@ export function FileUpload({ onImportComplete }: FileUploadProps) {
             {files.map((file, index) => (
               <div 
                 key={`${file.name}-${index}`}
-                className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"
+                className="flex items-center justify-between gap-2 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"
               >
-                <div className="flex items-center gap-3">
-                  <span className="text-xl">📄</span>
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-white text-sm">{file.name}</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-xl shrink-0">📄</span>
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 dark:text-white text-sm truncate">{file.name}</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
                       {(file.size / 1024).toFixed(1)} KB
                     </p>
@@ -277,7 +277,7 @@ export function FileUpload({ onImportComplete }: FileUploadProps) {
               </div>
               
               {result.success && result.summary ? (
-                <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                   <div>
                     <p className="text-lg font-bold text-gray-900 dark:text-white">
                       {result.summary.totalRows}

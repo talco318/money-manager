@@ -98,7 +98,7 @@ export function SecuritySettingsCard() {
         )}
 
         {/* 1. Biometrics Section */}
-        <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60 flex items-center justify-between gap-4">
+        <div className="p-3.5 sm:p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div
               className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
@@ -154,8 +154,8 @@ export function SecuritySettingsCard() {
         </div>
 
         {/* 2. Security PIN Section */}
-        <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60 space-y-3">
-          <div className="flex items-center justify-between gap-4">
+        <div className="p-3.5 sm:p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-3">
               <div
                 className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
@@ -273,7 +273,7 @@ export function SecuritySettingsCard() {
         </div>
 
         {/* 3. Auto-Lock on Background */}
-        <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60">
+        <div className="flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60">
           <div>
             <p className="font-bold text-gray-900 dark:text-white">נעילה אוטומטית ביציאה</p>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -301,7 +301,7 @@ export function SecuritySettingsCard() {
             <Button
               variant="secondary"
               onClick={lockApp}
-              className="flex items-center gap-2 text-xs"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 text-xs"
             >
               <Lock className="w-3.5 h-3.5" />
               נעל את האפליקציה עכשיו לבדיקה
